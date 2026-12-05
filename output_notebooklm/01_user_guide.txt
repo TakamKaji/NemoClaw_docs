@@ -7893,6 +7893,12 @@ Do not treat an unavailable observation as a passing result.
 
 ### Per-Turn Target Evidence
 
+When verified Switchyard routing is active, gateway logs can contain bounded `[switchyard-evidence]` JSON records.
+The records include UUID ancestry, turn boundaries, classifier decisions, judge or answer roles, and hashes of the selected models.
+They omit prompts, answers, private reasoning, arbitrary metadata, provider errors, credentials, and token metrics.
+Capture stops after 4,096 records and writes a truncation marker.
+A missing, failed, truncated, or uncorrelated capture does not prove adaptive routing.
+
 The operator procedure for inspecting canonical events without sandbox-internal inspection remains pending in [#13866](https://github.com/NVIDIA/NemoClaw/issues/13866).
 Do not infer the selected target from the configured capable model, a health check, or the answer text.
 Private classifier reasoning, prompts, provider response bodies, and credential values must not enter shared evidence.
@@ -11159,6 +11165,13 @@ For a managed LangChain Deep Agents Code sandbox recreated for a verified provid
 
 <AgentOnly variant="openclaw">
 
+Before OpenClaw parses, verifies, or restores a backup, it creates one bounded, validated archive copy.
+It stages restored files in the destination filesystem and publishes them only after restoration completes.
+If validation or extraction fails before publication, NemoClaw leaves an existing destination unchanged.
+It removes an empty destination it created when staging cleanup succeeds.
+Absolute links within archived OpenClaw state resolve within the restored copy.
+NemoClaw rejects a backup when a hard link is an ancestor or descendant of its regular-file target.
+
 NemoClaw checks restored OpenClaw state before running the pinned `2026.9.5` and `2026.9.7` migration runtimes.
 It runs each runtime only when the database schemas and recorded writer version are compatible with that runtime.
 It skips an intermediate runtime when the restored state is too new for it.
@@ -12820,6 +12833,8 @@ Use the recovery guidance that matches the reported check:
 
 A gateway that reports no live inference route does not stop the rebuild. Replacement onboarding configures and verifies the recorded route before it recreates the sandbox.
 
+A policy written by an older release can list the same host and port with different TLS settings, which the current OpenShell refuses. Rebuild and the installer upgrade then stop before changing the sandbox and name the presets involved. Remove them with `$$nemoclaw <name> policy remove <preset> --yes`, rerun the upgrade or rebuild, then add them back with `$$nemoclaw <name> policy add <preset> --yes`.
+
 <AgentOnly variant="openclaw">
   The rebuild command preserves the mounted workspace and carries the complete
   current OpenShell policy into sandbox recreation. For that one replacement
@@ -13315,6 +13330,19 @@ The complete serialized envelope is limited to 1 MiB.
 If the response cannot fit, the runtime discards it and emits a bounded `output_limit` failure envelope.
 If it cannot write the envelope, the command exits nonzero and reports the write failure on stderr.
 Callers must reject empty, malformed, additional, or unsupported-version stdout.
+
+## Recover an Occupied Thread
+
+If `dcode` reports that a thread is still open in another Deep Code session, close that session and try again.
+If a browser refresh made the other session inaccessible, restart the sandbox to release the thread.
+Restarting the sandbox ends its active sessions:
+
+```bash
+nemo-deepagents <sandbox-name> stop
+nemo-deepagents <sandbox-name> start
+```
+
+The restart preserves workspace files, credentials, and the registry entry.
 
 ## Call a Read-Only MCP Tool
 

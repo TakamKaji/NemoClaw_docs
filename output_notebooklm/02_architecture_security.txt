@@ -3603,7 +3603,12 @@ The global `$$nemoclaw doctor` command remains available without a sandbox name.
 
 ## Hosted Installer Options
 
-The hosted installer accepts options after `bash -s --`. These options control installation and the onboarding run that follows it.
+The hosted installer installs NemoClaw Classic (v0).
+It writes a v1 availability notice to standard error before it checks the platform or resolves the release.
+To install v1, use [Install NemoClaw Agent Configs](https://docs.nvidia.com/nemoclaw/v1/install).
+
+The hosted installer accepts options after `bash -s --`.
+These options control installation and the onboarding run that follows it.
 
 ### `--defer-onboarding`
 
@@ -4191,7 +4196,11 @@ For other resumable finalization failures, run `$$nemoclaw <sandbox-name> doctor
 
 #### Inspect retained sandbox recovery
 
-If onboarding cannot complete after sandbox creation, NemoClaw preserves the sandbox.
+If onboarding cannot complete after a sandbox-create attempt, NemoClaw retains recovery evidence.
+When OpenShell returns a durable identity, NemoClaw preserves the sandbox.
+When OpenShell does not return a durable identity, NemoClaw cannot confirm that the attempt created a sandbox.
+It prints a bounded, redacted tail of the OpenShell create output when output is available.
+Do not treat that output as proof that a sandbox exists.
 When available, NemoClaw records and prints the create-attempt label as the exact `ai.nvidia.nemoclaw.create-attempt=<value>` selector.
 When available, NemoClaw also records a durable identity fingerprint for recovery.
 Automatic and explicit resume, reuse, recreation, and fresh onboarding with that sandbox name remain blocked.
@@ -4416,7 +4425,7 @@ Base-image selection follows this precedence:
 
 After a cache miss, source checkouts require a fresh local build before candidate selection when base-image inputs have dirty or staged changes, or Git cannot inspect the worktree safely. For a clean release checkout or versioned install, NemoClaw first accepts the exact release-version image. If that tag exists locally but fails compatibility validation, NemoClaw refreshes the same tag from the registry once and validates it again. If the release-version image is missing or still incompatible, NemoClaw builds a compatible local base instead of falling back to mutable `:latest`. For clean unversioned development checkouts, NemoClaw first tries the image tagged with the exact source commit. If that image is unavailable and committed base-image inputs differ from `main`, NemoClaw requires a compatible local build. When committed base-image inputs match `main`, NemoClaw tries the image tagged with the newest reachable release version from `origin` and only uses `:latest` when no version tag is discoverable. When a stable tag and a prerelease tag share the same version, NemoClaw prefers the stable tag. If `origin` tag lookup is unavailable, NemoClaw uses the newest reachable local release tag as a fallback. If that nearest release-version image is missing or incompatible, NemoClaw builds a compatible local base instead of falling back to mutable `:latest`. The required-build path does not reuse an older local tag. If local builds are disabled or the build fails, resolution stops instead of selecting a stale image. When the OpenShell sandbox ABI is required, NemoClaw also rejects a built image that does not report a compatible glibc version.
 
-For legacy Dockerfile workloads, explicit base-image overrides are exact: NemoClaw validates the requested ref and fails closed when it cannot be pulled or does not satisfy required ABI, agent runtime, or dependency checks. Managed-image workloads do not consult base-image overrides and reject the operation when the applicable override variable is set. Otherwise, normal resolution checks compatible images in Docker's local image store before attempting to pull a missing published candidate. For warm-hint reuse and unversioned development resolution, NemoClaw can reuse another validated local fallback when published candidates are unavailable or incompatible. When the OpenShell sandbox ABI is required, that local fallback must be ABI-compatible. An offline warm recreate or rebuild can therefore continue when the recorded image or another compatible candidate is available locally. When source inputs require a fresh local build, NemoClaw fails the operation if that build cannot be produced and validated instead of substituting an older local tag. When the OpenShell sandbox ABI is required, resolution also fails if no ABI-compatible image can be resolved instead of falling back to an unvalidated cached `:latest` image.
+For legacy Dockerfile workloads, explicit base-image overrides are exact: NemoClaw validates the requested ref and fails closed when it cannot be pulled or does not satisfy required ABI, agent runtime, or dependency checks. When a base-image compatibility probe fails, NemoClaw reports the check, result, exit status or signal, and a bounded local image identity. It does not print container output or error messages. Managed-image workloads do not consult base-image overrides and reject the operation when the applicable override variable is set. Otherwise, normal resolution checks compatible images in Docker's local image store before attempting to pull a missing published candidate. For warm-hint reuse and unversioned development resolution, NemoClaw can reuse another validated local fallback when published candidates are unavailable or incompatible. When the OpenShell sandbox ABI is required, that local fallback must be ABI-compatible. An offline warm recreate or rebuild can therefore continue when the recorded image or another compatible candidate is available locally. When source inputs require a fresh local build, NemoClaw fails the operation if that build cannot be produced and validated instead of substituting an older local tag. When the OpenShell sandbox ABI is required, resolution also fails if no ABI-compatible image can be resolved instead of falling back to an unvalidated cached `:latest` image.
 
 <AgentOnly variant="hermes">
 
@@ -5613,7 +5622,7 @@ Address the reported recovery layer, then run the displayed `$$nemoclaw <sandbox
 If the sandbox's recorded dashboard port is also held by a foreign listener, the header escalates to the `sandbox_dashboard_port_conflict` failure layer with the message `sandbox container is stopped and the dashboard port is held by a foreign listener.` so the operator can recover the port before restarting the sandbox.
 </AgentOnly>
 
-If the sandbox or gateway cannot be verified, the command exits non-zero instead of reporting healthy inference from stale registry state. When a locally registered sandbox is missing from the live gateway, status preserves the registry entry for inspection and directs the operator to remove that stale entry with `$$nemoclaw <name> destroy --yes` before clean onboarding. Rebuild cannot recreate a missing sandbox because no authoritative OpenShell policy remains.
+If the sandbox or gateway cannot be verified, the command exits non-zero instead of reporting healthy inference from stale registry state. When a locally registered sandbox is missing from the live gateway, status preserves the registry entry for inspection. If an earlier rebuild or upgrade deleted the sandbox and kept its backup, status directs the operator to run `$$nemoclaw <name> rebuild --yes` to recreate it from that backup. If that recovery state cannot be verified, status prints the recovery marker's repair steps and withholds the destroy guidance. Otherwise, status directs the operator to remove that stale entry with `$$nemoclaw <name> destroy --yes` before clean onboarding, because rebuild cannot recreate a missing sandbox without an authoritative OpenShell policy.
 
 <AgentOnly variant="openclaw,hermes">
   Gateway and dashboard health checks treat HTTP `401` from device auth as a live service, not as an
@@ -13034,7 +13043,14 @@ After a host reboot, the container runtime, OpenShell gateway, and sandbox may n
 
 <Warning title="If the sandbox does not recover">
 
-If the sandbox remains missing after restarting the gateway, its authoritative OpenShell policy and live workspace are unavailable, so `rebuild --yes` cannot recreate it from NemoClaw registry metadata. Run `$$nemoclaw <name> destroy --yes` to remove the stale local entry, then run `$$nemoclaw onboard`. The missing sandbox's state cannot be recovered unless you already have an independently maintained backup; transfer that state explicitly after onboarding. For details, refer to [Transfer State Manually](../manage-sandboxes/state-and-backups/transfer-state-manually).
+If `$$nemoclaw <name> status` reports that an earlier rebuild or upgrade deleted the sandbox and kept its backup, do not destroy it.
+Run `$$nemoclaw <name> rebuild --yes` to recreate the sandbox from that backup.
+For details, refer to [Continue an Interrupted Replacement](../manage-sandboxes/operate-sandboxes/recover-and-rebuild-sandboxes#continue-an-interrupted-replacement).
+
+If `status` reports that the recovery state could not be verified, do not run `rebuild` or `destroy`.
+Preserve the backup directory and its recovery files, follow the repair steps that `status` prints for the recovery marker, and then run `status` again.
+
+Otherwise, if the sandbox remains missing after restarting the gateway, its authoritative OpenShell policy and live workspace are unavailable, so `rebuild --yes` cannot recreate it from NemoClaw registry metadata. Run `$$nemoclaw <name> destroy --yes` to remove the stale local entry, then run `$$nemoclaw onboard`. The missing sandbox's state cannot be recovered unless you already have an independently maintained backup; transfer that state explicitly after onboarding. For details, refer to [Transfer State Manually](../manage-sandboxes/state-and-backups/transfer-state-manually).
 
 </Warning>
 
@@ -13233,7 +13249,7 @@ Deep Agents Code does not provide the `recover` command. Use `$$nemoclaw <name> 
 
 ### Sandbox is registered locally but missing from the gateway
 
-After a gateway restart, host reboot, or manual OpenShell cleanup, NemoClaw may still have a local registry entry for a sandbox that the live gateway no longer lists. `$$nemoclaw <name> status` and `$$nemoclaw <name> connect` preserve that local registry entry and print recovery guidance instead of deleting it automatically. First restore the gateway and retry status in case the sandbox returns. If it remains absent, run `$$nemoclaw <name> destroy --yes` to remove the stale entry, then run `$$nemoclaw onboard`. Rebuild cannot recreate the missing sandbox because no authoritative OpenShell policy remains. State is recoverable only from an independent host copy restored after onboarding.
+After a gateway restart, host reboot, or manual OpenShell cleanup, NemoClaw may still have a local registry entry for a sandbox that the live gateway no longer lists. `$$nemoclaw <name> status` and `$$nemoclaw <name> connect` preserve that local registry entry and print recovery guidance instead of deleting it automatically. First restore the gateway and retry status in case the sandbox returns. If status reports that an earlier rebuild or upgrade deleted the sandbox and kept its backup, do not destroy it; run `$$nemoclaw <name> rebuild --yes` to recreate it from that backup. If status reports that the recovery state could not be verified, do not destroy it either; follow the printed marker repair steps, then run status again. Otherwise, if it remains absent, run `$$nemoclaw <name> destroy --yes` to remove the stale entry, then run `$$nemoclaw onboard`. Rebuild cannot recreate that sandbox because no authoritative OpenShell policy remains. State is recoverable only from an independent host copy restored after onboarding.
 
 ### A command reports that the registry file is not valid JSON
 
