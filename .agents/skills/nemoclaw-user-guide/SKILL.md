@@ -1,52 +1,59 @@
 ---
-name: "nemoclaw-user-guide"
-description: "Find official NemoClaw documentation for installation, configuration, operation, or troubleshooting. Also handles requested docs MCP setup."
-license: "Apache-2.0"
+name: nemoclaw-user-guide
+description: Find revision-matched NemoClaw guidance for deployment, inference, agents, recovery, and SDK use. Use this skill to find operational documentation or evaluate NemoClaw Agent Configs in a separate deployment alongside NemoClaw v0.
 ---
 
-# NemoClaw Docs for AI Agents
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-Use the canonical NemoClaw documentation as your source of truth.
-Do not answer from stale copied docs or generated skill references when the live Markdown docs are available.
+# NemoClaw User Guide
 
-## Retrieval Order
+This skill is a single file.
+It links only to published pages, so it works without a NemoClaw checkout.
 
-1. If the NemoClaw docs MCP server is already configured, use its read-only `searchDocs` tool to find task-relevant docs.
-2. Otherwise, use the Markdown index and pages below. Docs lookup does not require installing or configuring MCP.
-3. If MCP is not available, fetch the AI documentation index first: `https://docs.nvidia.com/nemoclaw/llms.txt`.
-4. Fetch the specific `.md` page listed in the index or returned by docs search for the user's task.
-5. If you only find an HTML documentation URL, replace the `.html` suffix with `.md`, or append `.md` to the route when the URL has no suffix.
-6. Prefer the user's selected agent variant. Do not mix variant-specific instructions unless you explain why.
+## Select the Version
 
-## Optional setup and starting pages
+Establish which NemoClaw the user runs before suggesting commands: their stated version, the checkout's README and revision if they have one, and the executable's `--help` or `--version`.
+A branch name doesn't identify an installed executable.
+The NemoClaw Agent Configs CLI has `onboard`, `plan`, `apply`, `export`, and `destroy`.
+The `onboard` command writes deployment YAML without applying it.
+npm onboarding, `launch`, `backup-all`, and `inference get` belong to NemoClaw v0.
 
-Read [Docs Access](references/docs-access.md) when the user requests MCP configuration or when
-starting an installation needs direct links for the selected agent variant. Ordinary docs questions
-can use the index without reading that reference.
+For NemoClaw Agent Configs, fetch the Markdown pages in the table below.
+For other pages, start at the [NemoClaw Agent Configs Markdown index](https://docs.nvidia.com/nemoclaw/v1/llms.txt) and append `.md` to a page URL.
+If a NemoClaw Agent Configs docs MCP server is configured and answers, you may search with it, but use only results under `https://docs.nvidia.com/nemoclaw/v1/`.
+For NemoClaw v0, use the [parent NemoClaw Markdown index](https://docs.nvidia.com/nemoclaw/llms.txt).
+The hosted guide matches the latest NemoClaw Agent Configs release.
+For another release, read the guide at that release's tag on GitHub.
+Its `docs/README.md` lists each guide's file, such as `https://raw.githubusercontent.com/NVIDIA/NemoClaw/v0.1.0/docs/README.md`.
+If the user has a checkout, prefer its `docs/` directory, which matches its revision.
+Confirm that the guide matches the installed version before suggesting commands.
+If the matching documentation isn't available, say so instead of substituting another version's commands.
+If the executable and the documentation disagree, establish which deployment the user means before changing anything.
 
-## How to Help the User
+## Route the Task
 
-- Use the selected agent variant from the request or current sandbox. Ask when it cannot be determined and changes the instructions. Check the selected release's support status, including Pi activation.
-- Ask only for missing operating-system, provider, model, endpoint, policy, or channel choices that affect the requested task.
-- Run commands within the user's requested scope and the environment's permissions. Explain material effects; request authorization only for effects outside that scope.
-- Summarize important command output instead of asking the user to paste terminal output into chat.
-- Stop before requesting credentials, API keys, bot tokens, or private URLs.
-- Never ask the user to paste secrets into chat.
-- Use redacted placeholders such as `<PASTE_YOUR_API_KEY_HERE>` in examples.
+| Task | NemoClaw Agent Configs source |
+|---|---|
+| Install and verify a first reply | [Install](https://docs.nvidia.com/nemoclaw/v1/install.md), [prerequisites](https://docs.nvidia.com/nemoclaw/v1/prerequisites.md), [first deployment](https://docs.nvidia.com/nemoclaw/v1/get-started.md) |
+| Author a new deployment document | [Onboarding](https://docs.nvidia.com/nemoclaw/v1/onboard.md) |
+| Build a custom revision | [Build from source](https://docs.nvidia.com/nemoclaw/v1/build.md) |
+| Plan, change, recover, export, or destroy | [Usage](https://docs.nvidia.com/nemoclaw/v1/usage.md), [state](https://docs.nvidia.com/nemoclaw/v1/state.md), [troubleshooting](https://docs.nvidia.com/nemoclaw/v1/troubleshooting.md) |
+| Inference API, models, recipes, or SSH placement | [Inference](https://docs.nvidia.com/nemoclaw/v1/inference.md), [models](https://docs.nvidia.com/nemoclaw/v1/models.md), [recipes](https://docs.nvidia.com/nemoclaw/v1/recipes.md), [remote service](https://docs.nvidia.com/nemoclaw/v1/remote-service.md) |
+| Native agents, dashboards, or integrations | [Agents](https://docs.nvidia.com/nemoclaw/v1/agents.md), [interfaces](https://docs.nvidia.com/nemoclaw/v1/interfaces.md) |
+| SDK, provider, accepted fields, or flags | [SDK](https://docs.nvidia.com/nemoclaw/v1/sdk.md), [provider](https://docs.nvidia.com/nemoclaw/v1/provider.md), [configuration](https://docs.nvidia.com/nemoclaw/v1/reference/configuration.md), [CLI](https://docs.nvidia.com/nemoclaw/v1/reference/cli.md) |
+| Evaluate Agent Configs alongside NemoClaw v0 | [Separate deployment guide](https://docs.nvidia.com/nemoclaw/v1/migration.md) |
+| Security or network policy | [Security](https://docs.nvidia.com/nemoclaw/v1/security.md), [sandbox policy](https://docs.nvidia.com/nemoclaw/v1/sandbox-network.md) |
+| Unsupported or untested capabilities | [Current limits](https://docs.nvidia.com/nemoclaw/v1/limits.md) |
 
-## Common Task Routing
+Read only the sources for the task, and follow their verification and recovery steps.
+Copy commands, flags, and field names exactly from the page text.
+If your fetch tool returns a summary instead of the page, fetch the page with a tool that returns it unchanged, or tell the user that you couldn't confirm the exact text.
+Check each command against the CLI reference for the user's release, such as the hosted [CLI reference](https://docs.nvidia.com/nemoclaw/v1/reference/cli.md) for the latest release.
+**TBD** marks something not yet verified.
+Keep client, sandbox engine, and inference host requirements separate.
+Cite the pages you used.
 
-- Installation and first sandbox: fetch the selected variant's prerequisites and quickstart pages.
-- Local inference, hosted providers, model switching, or tool-calling issues: fetch the `inference` pages from `llms.txt`.
-- Network policy approvals or custom egress: fetch the `network-policy` pages and the network policies reference.
-- Sandbox status, logs, rebuilds, upgrades, files, backup, restore, or messaging channels: fetch the `manage-sandboxes`, `monitoring`, and command reference pages.
-- Security posture, credential storage, or sandbox hardening: fetch the `security`, `deployment/sandbox-hardening`, and architecture pages.
-- CLI flags and command syntax: fetch the command reference page for the selected variant.
-- Troubleshooting: fetch the troubleshooting page and any task page linked from the relevant error section.
-
-## Response Requirements
-
-- Cite the documentation pages used with direct source links.
-- Keep instructions specific to the user's operating system, selected agent, and inference provider.
-- Do not make assumptions when the docs do not cover the user's environment.
-- Verify the requested setup or recovery outcome with the relevant documented check.
+Export doesn't back up native files or conversation history, and `destroy` deletes sandbox data without a confirmation prompt.
+Preserve credential references, image pins, the original bundle, and deployment state.
+This skill grants no permission to deploy, migrate, send messages, revoke credentials, or delete resources.

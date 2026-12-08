@@ -1,137 +1,112 @@
-<!--
-  SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-  SPDX-License-Identifier: Apache-2.0
--->
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# NVIDIA NemoClaw: Reference Stack for Sandboxed AI Agents in OpenShell
-
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](https://github.com/NVIDIA/NemoClaw/blob/main/LICENSE)
-[![Security Policy](https://img.shields.io/badge/Security-Report%20a%20Vulnerability-red)](https://github.com/NVIDIA/NemoClaw/blob/main/SECURITY.md)
-[![Discord](https://img.shields.io/badge/Discord-Join-7289da)](https://discord.gg/XFpfPv9Uvx)
+# NemoClaw
 
 > [!NOTE]
-> **Agent Configs: the new way to run NemoClaw.** Simpler to set up. More flexible to run. All future development will focus on Agent Configs, so start your next project here: **[follow the first-deployment tutorial →](https://github.com/NVIDIA/NemoClaw/blob/v1/docs/get-started/first-deployment.md)**
->
-> Already using NemoClaw? [The existing experience](https://github.com/NVIDIA/NemoClaw/tree/main) remains available. When you're ready to move, see the [migration guide](https://github.com/NVIDIA/NemoClaw/blob/v1/docs/get-started/migration.md).
+> With Agent Configs, describe an agent deployment in YAML, then preview and apply it through the CLI.
+> [Understand Agent Configs](https://docs.nvidia.com/nemoclaw/v1/overview) or [try the v0.1.0 first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started).
+> If you use [NemoClaw v0](https://github.com/NVIDIA/NemoClaw/tree/v0), [evaluate NemoClaw Agent Configs in a separate deployment](https://docs.nvidia.com/nemoclaw/v1/migration) without changing the original.
 
-NVIDIA NemoClaw is an open source reference stack for running supported AI agents more safely inside [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) sandboxes.
-It provides guided onboarding, managed inference, network policy, managed integrations, OpenShell-backed state persistence, and lifecycle operations through the NemoClaw CLI and its agent-specific aliases.
+## NemoClaw Agent Configs
 
-**Supported agents:**
+Configure and deploy sandboxed AI agents from a YAML file.
+Choose agents, models, tools, and network access, then preview and apply deployment changes through the CLI or Rust SDK.
 
-- [OpenClaw](https://openclaw.ai) (default)
-- [Hermes](https://get-hermes.ai/)
-- [LangChain Deep Agents Code](https://docs.langchain.com/oss/python/deepagents/code/overview)
+[Install the v0.1.0 CLI](https://docs.nvidia.com/nemoclaw/v1/install) and follow the [first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started) to verify an OpenClaw reply.
 
-For capabilities, architecture, security controls, and the full feature list, see the [NemoClaw documentation](https://docs.nvidia.com/nemoclaw/latest/).
+On Windows ARM64, which has no native bundle, [onboard from source in WSL2](https://docs.nvidia.com/nemoclaw/v1/from-source).
 
-## Get Started
+<a href="https://docs.nvidia.com/nemoclaw/v1/get-started#gh-light-mode-only">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/deployment-workflow-mobile-light.svg">
+    <img src="docs/assets/deployment-workflow-light.svg" alt="Define, plan, and apply a NemoClaw deployment. Open the first-deployment tutorial.">
+  </picture>
+</a>
+<a href="https://docs.nvidia.com/nemoclaw/v1/get-started#gh-dark-mode-only">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/deployment-workflow-mobile.svg">
+    <img src="docs/assets/deployment-workflow.svg" alt="Define, plan, and apply a NemoClaw deployment. Open the first-deployment tutorial.">
+  </picture>
+</a>
 
-### Start with Your Coding Agent
+### What You Can Do
 
-Use the starter prompt when you want Cursor, Claude Code, Codex, Copilot, or another local coding agent to install NemoClaw with you.
+Use NemoClaw Agent Configs to configure and operate sandboxed agents:
 
-**[Copy the NemoClaw starter prompt](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/home#from-your-coding-agent)**.
+| Outcome | How |
+|---|---|
+| Run sandboxed agents | Deploy OpenClaw or Hermes in an NVIDIA OpenShell sandbox and connect through its [native interfaces](https://docs.nvidia.com/nemoclaw/v1/interfaces). |
+| Connect models | Use hosted endpoints or run managed vLLM, Ollama, or llama.cpp services, as [inference configuration](https://docs.nvidia.com/nemoclaw/v1/inference) describes. |
+| Add skills and tools | Load [skill folders](https://docs.nvidia.com/nemoclaw/v1/agents#skills-on-a-mounted-volume) and connect [MCP servers](https://docs.nvidia.com/nemoclaw/v1/agents#additional-agent-integrations). |
+| Set access | Declare [network policy](https://docs.nvidia.com/nemoclaw/v1/sandbox-network) and route [API credentials](https://docs.nvidia.com/nemoclaw/v1/agents#key-authenticated-apis) through OpenShell. |
+| Persist files | Keep files that must survive sandbox replacement on [mounted storage](https://docs.nvidia.com/nemoclaw/v1/state#keeping-agent-files-on-mounted-volumes). Files alone do not resume a conversation. |
 
-The prompt tells your agent to use NemoClaw docs and skills, ask one question at a time, run commands only with your approval, and keep secrets out of chat.
+### What's New in Agent Configs
 
-### Install Using the Installer in Your Terminal
+NemoClaw Agent Configs replaces separate lifecycle commands with a desired-state workflow.
+One YAML file describes the deployment, so you can review changes before they affect running agents.
+`nemoclaw plan` previews the changes, and `nemoclaw apply` makes them.
 
-Review [Prerequisites](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/get-started/prerequisites) before installing.
-On a supported DGX or Windows Subsystem for Linux (WSL) host, press Enter at the `Run express install with these settings? [Y/n]:` prompt to use the recommended preset settings for that platform.
-Express install mode installs OpenClaw by default.
-If you accept, refer to [NemoClaw Quickstart with OpenClaw](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/get-started/quickstart).
-Enter `n` if you want to choose Hermes or LangChain Deep Agents Code, a sandbox name, an inference provider, and a model interactively.
-When connecting to a Hermes sandbox from a light terminal, NemoClaw may install a managed `nemoclaw-light` Hermes skin for readable assistant text; it removes that managed skin state again when the terminal no longer needs it and preserves any user-selected Hermes skin.
+| New Workflow | How |
+|---|---|
+| Fix a setting and redeploy from the same YAML | Edit a setting in the file, such as the `targetPort` of a [service exposure](https://docs.nvidia.com/nemoclaw/v1/interfaces#exposing-a-service-through-the-gateway), then preview, apply, and retry if apply fails. That edit updates the running sandbox in place; [other changes](https://docs.nvidia.com/nemoclaw/v1/usage#choosing-the-change-path), such as changing sandbox CPU or memory limits, replace the sandbox. |
+| Restart a stopped agent in its existing sandbox | When `nemoclaw plan` reports `agent runtime is not running`, apply the same YAML to start the agent again in its sandbox, which keeps its files. Reapplying does not fix an agent that runs but does not answer; refer to [replacing an unusable runtime](https://docs.nvidia.com/nemoclaw/v1/usage#replacing-workloads-after-an-unusable-runtime). |
+| Retry an interrupted deployment | After fixing the cause, apply again with the original bundle, YAML, and state directory. Read [interrupted-operation recovery](https://docs.nvidia.com/nemoclaw/v1/usage#recovering-an-interrupted-operation) first: after a failed agent start, the retry creates the agent in a new sandbox and deletes the old sandbox's files. |
+| Deploy different agents together | Declare several agents in one YAML file, each in its own sandbox with its own network policy and model selection, as the [multiple-sandbox example](examples/features/multiple-sandboxes.yaml) shows. |
+| Deploy agents as pods on Kubernetes or OpenShift | Run each agent's sandbox as a pod on an existing cluster, using the same agent images as Docker and Podman. Check the [cluster prerequisites](https://docs.nvidia.com/nemoclaw/v1/kubernetes#preparing-for-either-gateway), [what differs on OpenShift](https://docs.nvidia.com/nemoclaw/v1/openshift#what-differs-on-openshift), and [platform limits](https://docs.nvidia.com/nemoclaw/v1/limits#platforms-models-and-placement). |
 
-| Agent | Guide |
-|-------|-------|
-| OpenClaw (default) | [Quickstart with OpenClaw](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/get-started/quickstart) |
-| Hermes | [Quickstart with Hermes](https://docs.nvidia.com/nemoclaw/latest/user-guide/hermes/get-started/quickstart) |
-| LangChain Deep Agents Code | [Quickstart with LangChain Deep Agents Code](https://docs.nvidia.com/nemoclaw/latest/user-guide/deepagents/get-started/quickstart) |
+Support depends on the selected agent, image, model, and platform.
+Check [current limits](https://docs.nvidia.com/nemoclaw/v1/limits) before choosing a configuration.
+[Out of Scope](https://docs.nvidia.com/nemoclaw/v1/out-of-scope) explains what Agent Configs leaves to other components by design.
 
-## Documentation
+### Watching a Deployment
 
-Refer to the following pages on the official documentation website for more information on NemoClaw.
+[![Watch NemoClaw plan, apply, and destroy a deployment with verbose output](docs/assets/terminal-lifecycle-verbose.png)](docs/assets/terminal-lifecycle-verbose.mp4)
 
-| Page | Description |
-|------|-------------|
-| [Overview](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/about/overview) | What NemoClaw does and how it fits together. |
-| [Architecture Overview](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/about/how-it-works) | High-level overview of the host CLI, agent integration layer, blueprint, sandbox lifecycle, and protection layers. |
-| [Ecosystem](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/about/ecosystem) | How OpenClaw, OpenShell, and NemoClaw form a stack and when to use NemoClaw versus OpenShell alone. |
-| [Architecture Details](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/architecture) | Detailed description of agent integration structure, blueprint lifecycle, sandbox environment, and host-side state. |
-| [Prerequisites](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/get-started/prerequisites) | Hardware, software, and supported platforms, with any platform-specific pre-setup. |
-| [Choose an Inference Provider](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/learn-and-choose/choose-inference-provider) | Supported providers, validation, and routed inference configuration. |
-| [Network Policies](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/network-policies) | Baseline rules, operator approval flow, and egress control. |
-| [Customize Network Policy](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/network-policy/customize-network-policy) | Static and dynamic policy changes, presets. |
-| [Security Best Practices](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/security/best-practices) | Controls reference, risk framework, and posture profiles for sandbox security. |
-| [Sandbox Hardening](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/manage-sandboxes/configure-sandboxes/review-sandbox-hardening) | Container security measures, capability drops, process limits. |
-| [CLI Commands](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/commands) | Full NemoClaw CLI command reference. |
-| [Troubleshooting](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/troubleshooting) | Common issues and resolution steps. |
+The [43-second lifecycle recording](docs/assets/terminal-lifecycle-verbose.mp4) shows plan, apply, and destroy with `--verbose`. Images are cached, and the plan-review pause is shortened. The recording does not send an inference request.
 
-## Community
+## Start Here
 
-Join the NemoClaw community to ask questions, share feedback, and report issues.
-NemoClaw is an alpha project, so maintainers review issues, discussions, and pull requests on a best effort basis without guaranteed response timelines.
+- [Understand NemoClaw](https://docs.nvidia.com/nemoclaw/v1/overview).
+- [Get started with NemoClaw Agent Configs](https://docs.nvidia.com/nemoclaw/v1/get-started).
+- [Author deployment YAML with onboarding](https://docs.nvidia.com/nemoclaw/v1/onboard).
+- [Browse shipped examples](examples/README.md) for focused agent configurations, deployment features, and platform setups.
+- [Explore community recipes](#community-recipes) for use cases that combine agent configurations with skills, services, and other tools.
+- [Build NemoClaw from source](https://docs.nvidia.com/nemoclaw/v1/build) for a custom revision or build-only target.
+- [Build and onboard from source](https://docs.nvidia.com/nemoclaw/v1/from-source) on an Apple silicon Mac or in WSL2.
+- [Configure and operate a deployment](https://docs.nvidia.com/nemoclaw/v1/usage).
+- [Use the SDK](https://docs.nvidia.com/nemoclaw/v1/sdk).
+- [Browse all documentation](https://docs.nvidia.com/nemoclaw/v1/index).
 
-| Need | Channel |
-|------|---------|
-| Setup or usage questions | [GitHub Discussions](https://github.com/NVIDIA/NemoClaw/discussions) or [Discord](https://discord.gg/XFpfPv9Uvx) |
-| Reproducible bugs | [GitHub Issues](https://github.com/NVIDIA/NemoClaw/issues) |
-| Feature proposals | Start with [GitHub Discussions](https://github.com/NVIDIA/NemoClaw/discussions), then open an issue when the scope is clear |
-| Examples | [Community Examples](https://github.com/NVIDIA/nemoclaw-community) · [Contribute an example](https://github.com/NVIDIA/nemoclaw-community/blob/main/CONTRIBUTING.md#add-a-new-example) |
-| Current priorities | [Current Priorities](#current-priorities) |
-| Contribution help | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Security vulnerabilities | Use the private channels in [SECURITY.md](SECURITY.md); do not open public issues |
+### Community Recipes
+
+[NVIDIA/nemoclaw-community](https://github.com/NVIDIA/nemoclaw-community) hosts use-case recipes with deployment YAML, skills, supporting services, and setup instructions.
+Start with these Agent Configs recipes:
+
+- [NV Tech Assistant](https://github.com/NVIDIA/nemoclaw-community/tree/main/examples/recipes/nvidia/nv-tech-assistant-agent-configs) runs OpenClaw with a skill for answering NVIDIA technical questions using permitted sources.
+- [Deep Research Worker](https://github.com/NVIDIA/nemoclaw-community/tree/main/examples/recipes/community/deep-research-worker/agent-configs) connects OpenClaw to a separate DeepAgents worker through a skill that delegates research tasks.
+
+Each recipe documents its required NemoClaw version, credentials, and limitations.
+
+## Roadmap
+
+The [GitHub milestones](https://github.com/NVIDIA/NemoClaw/milestones) track planned work, including [GTC DC 2026](https://github.com/NVIDIA/NemoClaw/milestone/12), [planned NemoClaw v0 features for Agent Configs](https://github.com/NVIDIA/NemoClaw/milestone/14), and [GTC SJC 2027](https://github.com/NVIDIA/NemoClaw/milestone/13).
+Milestone placement alone does not promise a delivery date.
+For current support, check the [NemoClaw v0 task comparison](https://docs.nvidia.com/nemoclaw/v1/migration) and [current limits](https://docs.nvidia.com/nemoclaw/v1/limits).
 
 ## Contributing
 
-We welcome contributions. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, coding standards, and the PR process.
+Follow the [commit sign-off instructions](CONTRIBUTING.md#signing-your-work) for every contribution.
+Read the [accepted scope](internal-docs/design/scope.md) and follow [AGENTS.md](AGENTS.md) for repository workflow and required checks.
+Follow [WRITING.md](WRITING.md) for explanatory text and the [documentation contributor guide](internal-docs/contributing/documentation.md) for documentation changes.
+Report potential vulnerabilities through the private channels in [SECURITY.md](SECURITY.md).
 
-Prepare a source checkout without creating a runtime sandbox:
+## Licenses
 
-```bash
-./scripts/dev-setup.sh
-```
+Original NemoClaw code uses [Apache-2.0](LICENSE).
 
-Or ask a compatible coding agent to use the repository's contributor-onboarding skill:
+The repository includes the following vendored crates:
 
-> Set up this machine as a NemoClaw contributor and prepare it for a first PR.
-
-The contributor path is separate from the end-user installer above.
-The default and `--repair` modes change only repository-local dependencies, builds, and hooks.
-Use `./scripts/dev-setup.sh --expose-cli` only when you explicitly want a host-visible development CLI.
-Use `./scripts/dev-setup.sh --with-runtime` only when your change needs sandbox validation; that approved flow also opts into CLI exposure.
-
-## Security
-
-NVIDIA takes security seriously.
-If you discover a vulnerability in NemoClaw, **DO NOT open a public issue.**
-Use one of the private reporting channels described in [SECURITY.md](SECURITY.md):
-
-- Submit a report through the [NVIDIA Vulnerability Disclosure Program](https://www.nvidia.com/en-us/security/report-vulnerability/).
-- Send an email to [psirt@nvidia.com](mailto:psirt@nvidia.com) encrypted with the [NVIDIA PGP key](https://www.nvidia.com/en-us/security/pgp-key).
-- Use [GitHub's private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository) to submit a report directly on this repository.
-
-For security bulletins and PSIRT policies, visit the [NVIDIA Product Security](https://www.nvidia.com/en-us/security/) portal.
-
-## Current Priorities
-
-NemoClaw's current priorities are maintained here as a public orientation point for contributors and community members.
-This list is not a delivery commitment, support promise, or fixed roadmap; priorities can change as maintainers respond to security, quality, platform readiness, and community feedback.
-
-- Improve install and onboarding reliability across tested platforms.
-- Strengthen sandbox hardening, credential handling, and network-policy defaults.
-- Validate local and routed inference behavior for supported provider paths.
-- Keep documentation, troubleshooting guidance, and agent skills aligned with supported workflows.
-
-For specific scoped work, use [GitHub Issues](https://github.com/NVIDIA/NemoClaw/issues) and start broader proposals in [GitHub Discussions](https://github.com/NVIDIA/NemoClaw/discussions).
-Security vulnerabilities must use the private reporting channels in [SECURITY.md](SECURITY.md), not public issues.
-
-## Notice and Disclaimer
-
-This software automatically retrieves, accesses or interacts with external materials. Those retrieved materials are not distributed with this software and are governed solely by separate terms, conditions and licenses. You are solely responsible for finding, reviewing and complying with all applicable terms, conditions, and licenses, and for verifying the security, integrity and suitability of any retrieved materials for your specific use case. This software is provided "AS IS", without warranty of any kind. The author makes no representations or warranties regarding any retrieved materials, and assumes no liability for any losses, damages, liabilities or legal consequences from your use or inability to use this software or any retrieved materials. Use this software and the retrieved materials at your own risk.
-
-## License
-
-Apache 2.0. See [LICENSE](LICENSE).
+- `tf-provider` uses [Apache-2.0](crates/vendor/tf-provider/LICENSE). Its [source notice](crates/vendor/tf-provider/NOTICE.md) identifies the upstream revision and NemoClaw changes.
+- `openshell-sdk` uses [Apache-2.0](crates/vendor/openshell-sdk/LICENSE). Its [source notice](crates/vendor/openshell-sdk/NOTICE.md) records the upstream revision and manifest changes. The SDK also includes [third-party licenses and notices](crates/vendor/openshell-sdk/THIRD-PARTY-NOTICES).
