@@ -375,7 +375,7 @@ gateway:
     scopes: openid offline_access
 ```
 
-OpenShell handles sign-in, token storage, and renewal, as [its authentication guide](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/gateways/authentication.mdx#oidc) describes:
+OpenShell handles sign-in, token storage, and renewal, as [its authentication guide](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/authentication.mdx#oidc) describes:
 
 - Without a browser, set `OPENSHELL_NO_BROWSER=1` before signing in to use a code on another device.
 - For automation, set `OPENSHELL_OIDC_CLIENT_SECRET` to a confidential client's secret, and keep it set while commands run. Never put it in YAML.
@@ -2921,7 +2921,7 @@ OpenTofu selects their replacement without an SDK requirement that the desired p
 The compiled graph orders the gateway after protected storage.
 The SDK requires its independent storage binding, and the provider rechecks storage and process identity before replacement.
 Docker gateway storage independently binds signing and encryption keys.
-Its verified mountpoint supplies the process mount through OpenTofu.
+Its verified volume mounts at `/data` inside the gateway container through OpenTofu.
 Planning a new OpenShell object reaches no gateway, so the gateway and the objects it serves are planned together.
 Refreshing an existing object needs its gateway running.
 
@@ -3032,7 +3032,7 @@ Other inputs are typed too:
   OpenShell merges that policy with the authored `policy` block and managed grants, and records the launch with the sandbox. It does not depend on the agent runtime that produced the launch.
   `fabric_harnesses` returns `launch_json` for its configured agent, and Fabric reads its agent name and runtime binding back from the launch metadata.
 - `openshell_sandbox`'s optional `driver_config` is OpenShell's per-driver sandbox configuration (`SandboxTemplate.driver_config`) as JSON text, usually from `jsonencode()`, keyed by driver, such as volume mounts.
-  It is passed through unchanged, so OpenShell's defaults apply. Refer to OpenShell's [driver configuration and mounts](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/sandboxes/runtimes.mdx).
+  It is passed through unchanged, so OpenShell's defaults apply. Refer to OpenShell's [driver configuration and mounts](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/sandboxes/runtimes.mdx).
   The gateway accepts it only when its driver allows driver configuration, which OpenShell disables by default, NemoClaw-installed gateways included.
   It is part of the sandbox's immutable specification: changing it, or a different configuration observed on the gateway, replaces the sandbox, as for the image. Refer to [change paths](../build-deploy/usage.md#choosing-the-change-path).
 - `openshell_sandbox`'s optional `service` blocks are OpenShell's sandbox service exposures: `name`, `target_port`, and optional `authorization_mode` (`STRIP` or `BEARER_PASSTHROUGH`).
@@ -4326,7 +4326,7 @@ An agent restarts only when its sandbox is replaced, for example when its config
 When apply registers a new inference, web search, or API key, it replaces each sandbox that attaches that registration, so the sandbox's agent starts with the new key.
 Replacing a sandbox deletes its files and conversations, except those on mounted volumes.
 Keep the old upstream key valid until every sandbox that uses it has been replaced, then revoke it.
-Refer to OpenShell's [runtime limitations](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/providers/profiles.mdx#runtime-limitations).
+Refer to OpenShell's [runtime limitations](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/providers/profiles.mdx#runtime-limitations).
 
 ## Inference, Web Search, and API Keys You Supply
 
@@ -4555,7 +4555,7 @@ Do not choose `tls: skip` for an endpoint that relies on those controls, includi
 Use explicit `enforcement: enforce` when the policy must reject disallowed inspected requests.
 The checked-in example uses that enforcement setting with automatic TLS handling.
 
-The [pinned parser](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-supervisor-network/src/l7/mod.rs) and [proxy](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-supervisor-network/src/proxy.rs) define these behaviors.
+The [pinned parser](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/crates/openshell-supervisor-network/src/l7/mod.rs) and [proxy](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/crates/openshell-supervisor-network/src/proxy.rs) define these behaviors.
 The [SDK policy validator](../../crates/nemoclaw-openshell/src/policy.rs) accepts only supported field combinations.
 A field's presence in the schema does not bypass protocol validation.
 Live enforcement and application trust on your host remain qualification requirements.
@@ -4634,13 +4634,13 @@ Refer to [Verifying and Changing the Configuration](#verifying-and-changing-the-
 Changing a managed gateway's registration restarts the gateway, as other [gateway configuration](../build-deploy/usage.md#configuring-a-managed-gateway) changes do.
 
 OpenShell describes supervisor middleware as a research preview whose policy and service contracts can change.
-Its [middleware guide](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/extensibility/supervisor-middleware/configure.mdx) for the pinned release describes registration fields, failure behavior, and the decisions it logs.
+Its [middleware guide](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/extensibility/supervisor-middleware/configure.mdx) for the pinned release describes registration fields, failure behavior, and the decisions it logs.
 
 
 ## Using an Upstream Proxy
 
 OpenShell owns the workload's proxy environment and routes traffic through its policy proxy.
-To chain policy-approved egress through a corporate proxy, set the proxy in the gateway's OpenShell compute-driver settings, following the [pinned upstream proxy contract](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-supervisor-network/src/upstream_proxy.rs).
+To chain policy-approved egress through a corporate proxy, set the proxy in the gateway's OpenShell compute-driver settings, following the [pinned upstream proxy contract](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/crates/openshell-supervisor-network/src/upstream_proxy.rs).
 At this revision, chaining applies to TLS CONNECT traffic.
 Plain HTTP still connects directly.
 An external gateway's operator sets the proxy.
@@ -4660,7 +4660,7 @@ spec:
 ```
 
 Use `openshell.drivers.podman` for a Podman gateway, and `openshell.drivers.kubernetes` for a Kubernetes or OpenShift gateway.
-OpenShell's configuration reference describes each setting for [Docker](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/gateways/configuration.mdx#L1882-L1895), [Podman](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/gateways/configuration.mdx#L2016-L2093) and [Kubernetes](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/gateways/configuration.mdx#L1611-L1648).
+OpenShell's configuration reference describes each setting for [Docker](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#L2080-L2093), [Podman](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#L2214-L2291) and [Kubernetes](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#L1699-L1736).
 NemoClaw passes them through unchecked.
 OpenShell validates them when the gateway starts.
 
@@ -4717,7 +4717,7 @@ Apply sends the new rules as the sandbox's next policy revision, with the filesy
 Connections the sandbox opened under the previous rules close, so a request in progress, such as a model call, can fail and need a retry.
 If the sandbox fails to load the new revision, apply restores the previous policy and reports `OpenShell configuration rejected`; correct the policy and apply again.
 
-OpenShell applies filesystem, Landlock, and process settings only when a sandbox starts, as its [policy guide](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/policies/manage-policies.mdx#how-changes-take-effect) describes.
+OpenShell applies filesystem, Landlock, and process settings only when a sandbox starts, as its [policy guide](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/policies/manage-policies.mdx#how-changes-take-effect) describes.
 Changing them, or any part of a policy APF governs, replaces the sandbox, deleting its files and conversations (except on [mounted volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes)).
 Back them up first.
 External OpenShell policy edits conflict with the declared policy and stop export.
@@ -4879,7 +4879,7 @@ Each layer that makes outbound TLS connections has its own trust store:
 | The machine running NemoClaw: catalog reads during onboarding, and OpenTofu's providers | The system trust store, or `SSL_CERT_FILE`. Refer to [custom CA trust](../agents-inference/inference.md#trusting-a-custom-certificate-authority). |
 | The engine pulling images | The Docker or Podman daemon's own registry trust, configured on the engine host. |
 | The OIDC issuer of a managed Kubernetes gateway | `caConfigMap` in the [OIDC profile](../build-deploy/kubernetes.md#authenticating-through-an-existing-oidc-issuer). |
-| OpenShell's gateway and sandbox egress | OpenShell's images' trust store. For sandbox egress, OpenShell also trusts the CAs in its gateway's [additional CA bundle](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/docs/how-it-works/gateways/configuration.mdx#additional-destination-cas). No managed gateway can receive it ([current limits](../resources/limits.md#security)). A CA in the bundle authenticates every policy-permitted destination whose certificate chains to it, so include only CAs that sandboxes should trust. |
+| OpenShell's gateway and sandbox egress | OpenShell's images' trust store. For sandbox egress, OpenShell also trusts the CAs in its gateway's [additional CA bundle](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#additional-destination-cas). No managed gateway can receive it ([current limits](../resources/limits.md#security)). A CA in the bundle authenticates every policy-permitted destination whose certificate chains to it, so include only CAs that sandboxes should trust. |
 | A corporate proxy that OpenShell chains egress through | OpenShell's `proxy_ca_bundle` driver setting, a file on the gateway. No managed gateway can receive it ([current limits](../resources/limits.md#security)). |
 | Model downloads inside managed vLLM and Ollama | The runtime image's trust store. Not configurable. |
 | Image builds (`docker buildx bake`) | Not supported behind TLS-intercepting proxies. Build on a network that does not intercept TLS. |
