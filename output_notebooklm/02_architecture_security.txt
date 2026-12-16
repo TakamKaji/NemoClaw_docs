@@ -126,7 +126,7 @@ A separate agent request verifies that the running agent can return a reply.
    OpenShell routes the harness's model requests through the sandbox's attached inference provider.
    Check the reply to verify the agent and model together.
 
-The [first deployment guide](../get-started/first-deployment.md) walks through these stages with OpenClaw.
+The [first deployment guide](../get-started/first-deployment.md) walks through these stages with OpenClaw or Hermes.
 Refer to [Troubleshooting](../observability/troubleshooting.md#inference-and-agent-readiness) for the evidence each stage provides.
 
 ## Deployment Topologies
@@ -135,7 +135,7 @@ Choose a gateway that matches where you want to run the agent sandboxes.
 
 | Environment | Gateway and Inference |
 |---|---|
-| [Local Docker](../get-started/first-deployment.md#using-local-docker-and-nvidia-endpoints) | NemoClaw manages the gateway. Use a hosted endpoint or a supported Docker model service. |
+| [Local Docker](../get-started/first-deployment.md#writing-the-deployment-with-onboarding) | NemoClaw manages the gateway. Use a hosted endpoint or a supported Docker model service. |
 | [Rootless Podman on Linux](../build-deploy/usage.md#using-a-managed-podman-gateway) | NemoClaw manages the gateway through the local Podman API service. Provide an inference endpoint that the sandboxes can reach, or a managed vLLM or Ollama service on a Docker host through [SSH placement](../agents-inference/remote-service.md). |
 | [Kubernetes](../build-deploy/kubernetes.md) or [OpenShift](../build-deploy/openshift.md) | NemoClaw can install the gateway or use one that a gateway operator runs. Provide an inference endpoint that the sandboxes can reach from the cluster. |
 | [Existing OpenShell gateway and inference endpoint](../get-started/first-deployment.md#using-an-existing-gateway-and-inference-endpoint) | Supply the gateway connection and a reachable model endpoint. The respective operators manage their lifecycles. |
@@ -245,7 +245,7 @@ Choose a guide based on where you are in your deployment.
 | Goal | Guide |
 |---|---|
 | Verify host, runtime, and model requirements | [Checking Prerequisites](../get-started/prerequisites.md) |
-| Launch OpenClaw and verify a reply | [Deploying Your First OpenClaw Agent](../get-started/first-deployment.md) |
+| Launch OpenClaw or Hermes and verify a reply | [Deploying Your First Agent](../get-started/first-deployment.md) |
 | Evaluate Agent Configs alongside your existing NemoClaw v0 deployment | [Evaluating Agent Configs Alongside NemoClaw v0](../get-started/migration.md) |
 | Investigate a deployment or runtime failure | [Troubleshooting](../observability/troubleshooting.md) |
 
@@ -320,7 +320,8 @@ Each command takes the following input and has the following result:
 | `nemoclaw plan --destroy` | Retained state, without YAML | Text preview of workload deletion and retention. |
 | `nemoclaw apply FILE` | YAML path or `-` for stdin | Text result. Computes a checked plan and applies it. |
 | `nemoclaw export` | Retained state, without YAML | Observed YAML after configuration and ownership checks. |
-| `nemoclaw compile FILE --output DIR` | YAML path or `-` for stdin | A new OpenTofu project in HCL, written once to `DIR`, which must be new or empty. Reads no state and no target. |
+| `nemoclaw export FILE --format hcl --output DIR` | YAML path or `-` for stdin | A new OpenTofu project in HCL, written once to `DIR`, which must be new or empty. Reads no state and no target. |
+| `nemoclaw export --format hcl --output DIR` | Retained state, without YAML | The deployment's OpenTofu project in HCL, written once to `DIR`, which must be new or empty, with a copy of the deployment's OpenTofu state. |
 | `nemoclaw destroy` | Retained state, without YAML | Text result. Removes owned workloads under the retention rules. |
 | `nemoclaw openshell [--] ARGS` (alias `osh`) | Retained state and any referenced TLS files | Runs the bundle's pinned OpenShell CLI against the saved gateway and workspace. Supports gateways with no authentication, mTLS, or OIDC. |
 
@@ -405,7 +406,7 @@ The [onboarding guide](../get-started/onboard.md) describes how to run it, what 
 
 ### Writing a Configuration Out as HCL
 
-`nemoclaw compile FILE --output DIR` writes the configuration out once as an OpenTofu project that your team owns.
+`nemoclaw export FILE --format hcl --output DIR` writes the configuration out once as an OpenTofu project that your team owns.
 The project is the graph that `apply` would compile, with new ownership generations, rendered in HCL with the providers' schemas and formatted by `tofu fmt`:
 
 | File | Holds |
@@ -426,14 +427,29 @@ It refuses a managed Kubernetes or OpenShift gateway, whose configuration depend
 For a managed Docker gateway on Docker Desktop, add `--docker-desktop`:
 
 ```sh
-nemoclaw compile deployment.yaml --output deployment-tofu --docker-desktop
+nemoclaw export deployment.yaml --format hcl --output deployment-tofu --docker-desktop
 ```
 
 This publishes managed model services without an explicit placement on `127.0.0.1` and gives sandboxes the endpoint `http://host.openshell.internal:PORT/v1`.
 Without the flag, those services publish on their Docker network's bridge address, which Docker Desktop cannot bind on the host.
 The flag requires a managed Docker gateway and leaves explicit service placements unchanged.
-Compilation does not query the engine; select the option for the engine where the project will run, including when compiling on another host.
+Writing the project does not query the engine; select the option for the engine where the project will run, including when writing it on another host.
 Loopback service ports must be free across deployments on that engine.
+
+### Handing a Deployment Over to HCL
+
+`nemoclaw export --format hcl --output DIR` writes an existing deployment out as an OpenTofu project that your team owns.
+It writes the project as `export FILE --format hcl` does, from the deployment's saved configuration and ownership generations, and copies the deployment's OpenTofu state to `DIR/terraform.tfstate` under the same resource addresses, so OpenTofu manages the running resources instead of creating new ones.
+`DIR` must be new or empty.
+
+The command refuses, without writing a project or copying the state, while an apply or a destroy is unfinished, after a destroy, or when the OpenTofu state doesn't hold the resource bindings that the saved configuration declares.
+It refuses the gateways that `export FILE --format hcl` refuses.
+
+The command changes nothing in the state directory, which keeps its copy of the OpenTofu state.
+If it stops partway, `DIR` can hold some of the files, so run it again with a new or empty directory.
+
+The CLI doesn't track the move, so once your team runs OpenTofu in `DIR`, don't run `nemoclaw apply` or `nemoclaw destroy` against the old state directory: both would manage resources that the project also manages, and `destroy` would remove them.
+Delete the state directory once `tofu plan` in `DIR` reports no changes.
 
 ## Credential Resolution
 
@@ -647,7 +663,7 @@ A final release is published only when its `version-pins.json` matches its tag's
 ## Configuration
 
 `v1alpha1` can change between releases without migration.
-Release notes list breaking changes after releases are published ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)).
+Release notes list breaking changes after releases are published.
 Within a release, configuration from `export` re-applies to the same deployment.
 
 ## Deployment State
@@ -662,9 +678,9 @@ They do not upgrade it.
 ## Rust SDK API
 
 `nemoclaw-sdk` follows Semantic Versioning for 0.x versions: a minor release, such as 0.1 to 0.2, can break the API.
-The crate is not published yet ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)).
+The crate is not published.
 Generate its API reference locally as [the SDK guide](sdk.md#package-distribution-and-api-reference) describes.
-A hosted reference follows the documentation site ([#12644](https://github.com/NVIDIA/NemoClaw/issues/12644)).
+No hosted reference is published.
 
 ## Derived Agent Images
 
@@ -684,20 +700,21 @@ Hand-written HCL runs under OpenTofu.
 CI also runs the providers' contract tests and the integration scenarios for the two examples under Terraform 1.12.2 as an advisory check, so Terraform is not yet a supported engine ([#14725](https://github.com/NVIDIA/NemoClaw/issues/14725)).
 The bundle doesn't include Terraform, and the CLI and SDK always run the bundled OpenTofu.
 Terraform's test runner reports the refused deletion of retained storage as a failed run, which OpenTofu reports as a success, so the runner accepts that refusal and no other teardown error.
-Both engines resolve the providers' `nvidia.github.io/nemoclaw` addresses, so once the registry is published ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)) the same addresses serve either one.
+Both engines resolve the providers' `nvidia.github.io/nemoclaw` addresses, so once the registry is published, the same addresses serve either one.
 
 ## Written OpenTofu Projects
 
-`nemoclaw compile` writes a configuration out once as an OpenTofu project in HCL, rendered from the graph that the release's SDK compiles for `apply`.
+`nemoclaw export FILE --format hcl` writes a configuration out once as an OpenTofu project in HCL, rendered from the graph that the release's SDK compiles for `apply`.
 The project pins the providers of the bundle that wrote it, and later releases do not change it.
-To take up a later release, update the project by hand, or compile the configuration into a new directory and compare.
+To take up a later release, update the project by hand, or write the configuration out into a new directory and compare.
+`nemoclaw export --format hcl` writes the same project for an existing deployment, with the deployment's ownership generations, and copies the deployment's OpenTofu state into it, leaving the state directory as it was.
 
 A written project is hand-written HCL from then on.
 It gives up what the CLI and SDK do around OpenTofu, as [Choosing a Path](../build-deploy/opentofu-project.md#choosing-a-path) lists, such as the pending-creation guard, the plan checks, recovery, and `export`.
 It keeps `prevent_destroy` on the workspace and retained storage.
 Its README tears the deployment down as `nemoclaw destroy` does: remove the workspace's `prevent_destroy`, then run the `tofu destroy` command that excludes the retained storage.
 
-The command refuses a managed Kubernetes or OpenShift gateway, whose configuration depends on the state directory, ownership receipt, and kubeconfig that the CLI supplies.
+Both forms refuse a managed Kubernetes or OpenShift gateway, whose configuration depends on the state directory, ownership receipt, and kubeconfig that the CLI supplies.
 
 ## Import, Adoption, and State Backends
 
@@ -2976,7 +2993,7 @@ The bundle pins these providers:
 None of them exposes ephemeral resources or provider functions.
 
 The NemoClaw providers' addresses are under `nvidia.github.io/nemoclaw`.
-The registry behind that address isn't published yet ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)): the CLI installs every provider only from the bundle's filesystem mirror, and [your own OpenTofu project](../build-deploy/opentofu-project.md#installing-the-providers-from-a-bundle) must install the NemoClaw providers the same way.
+The registry behind that address isn't published: the CLI installs every provider only from the bundle's filesystem mirror, and [your own OpenTofu project](../build-deploy/opentofu-project.md#installing-the-providers-from-a-bundle) must install the NemoClaw providers the same way.
 
 ### OpenShell Resources and Data Sources
 
@@ -3996,7 +4013,7 @@ The Docker and Helm providers have fixed release versions and checksum-pinned na
 
 ## Direct OpenTofu Usage
 
-The providers are not published yet ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)).
+The providers are not published.
 Refer to [compatibility](compatibility.md) for the supported examples, import, adoption, state backends, and what each release guarantees.
 [Using the Providers From Your Own OpenTofu Project](../build-deploy/opentofu-project.md) covers installation, state, pipelines, credentials, and what the CLI and SDK add.
 
@@ -4112,6 +4129,7 @@ The SDK provides these lifecycle calls:
 | `plan(&document, &cancel)` | `OperationResult` with changes, deferred prerequisites, unverified checks, and each agent's runtime ID from the last apply in `agents`. | Observes and previews the desired deployment. |
 | `apply(&document, &cancel)` | `OperationResult` after checked planning and readiness, with the URLs the gateway reports for sandbox service exposures in `service_urls` and each agent's runtime ID in `agents`. A failed read of the state leaves both empty and emits `Progress::Warning`. | Can create or change resources, download models, and check readiness without generation. |
 | `export(&cancel)` | Observed `Document`. Call `yaml()` to serialize it. | Checks retained intent and observations. Does not back up agent data. |
+| `hand_over(&output, &cancel)` | The `Project` written to `output`, a new or empty directory. | Writes the deployment's OpenTofu project in HCL and copies its OpenTofu state there, as [`nemoclaw export --format hcl`](cli.md#handing-a-deployment-over-to-hcl) describes. The state directory is left as it is. |
 | `plan_destroy(&cancel)` | `OperationResult` from retained state. | Previews owned workload removal and retained resources. |
 | `destroy(&cancel)` | `OperationResult` from retained state. | Deletes sandbox writable layers and in-memory conversations under the [retention rules](../build-deploy/state.md). |
 
@@ -4297,13 +4315,13 @@ The public Rust API is exported from [the SDK crate](../../crates/nemoclaw-sdk/s
 The [deployment implementation](../../crates/nemoclaw-sdk/src/deployment/mod.rs) defines the lifecycle methods used in the preceding examples.
 Refer to [the provider guide](provider.md) for the bundled OpenTofu boundary and [CLI reference](cli.md) for terminal access.
 
-The SDK crate is not published yet ([#12638](https://github.com/NVIDIA/NemoClaw/issues/12638)).
+The SDK crate is not published.
 Generate the API reference from the repository root with `cargo doc --locked -p nemoclaw-sdk --no-deps`.
 Open `target/doc/nemoclaw_sdk/index.html` locally.
 The preceding examples can be compiled as a local application without contacting live resources.
 Running the preview requires the declared services and credentials.
 Refer to [compatibility](compatibility.md) for what each release guarantees.
-A hosted API reference follows the documentation site ([#12644](https://github.com/NVIDIA/NemoClaw/issues/12644)).
+No hosted API reference is published.
 A live rehearsal of an application with a secret store is part of [qualification](https://github.com/NVIDIA/NemoClaw/issues/12641).
 
 
