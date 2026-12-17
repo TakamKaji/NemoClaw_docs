@@ -455,11 +455,17 @@ Delete the state directory once `tofu plan` in `DIR` reports no changes.
 
 Plan and apply derive credential requirements from the parsed document.
 Apply requires every credential reference.
-Plan requires only the gateway, cluster, and image metadata references, which it reads.
-It takes inference, web search, and API integration credentials from the environment when they are set, and reports a missing one as deferred work.
-Each command uses a matching nonempty environment variable first and prompts only for unresolved required references.
+Plan requires only the gateway, cluster, and image metadata references.
+It reports missing inference, web search, and API integration credentials as deferred work.
+
+For a reference to `NAME`, the CLI uses the nonempty environment variable `NAME` first.
+If `NAME` is unset or empty, the CLI reads the file whose path `NAME_FILE` holds, such as a mounted Kubernetes Secret.
+The file must contain UTF-8 text, be at most 64 KiB, and have a nonempty value after the CLI removes trailing carriage returns and line feeds.
+An unreadable or invalid file leaves the reference unresolved.
+
+The CLI prompts only for unresolved required references.
 Terminal prompts hide entered values.
-When configuration is read from stdin, the required references must already be satisfied by nonempty environment variables because stdin is occupied by the document stream.
+When configuration comes from stdin, all required references must resolve without prompting.
 The CLI retains collected values only in memory for the current operation and supplies them through the SDK secrets boundary.
 Use `--non-interactive` with plan or apply to fail with the unresolved reference names instead of prompting.
 Credential values are not written to desired state, output, diagnostics, or deployment state by this fulfillment step.
@@ -477,7 +483,7 @@ Each option applies to the commands in its scope:
 | `--progress MODE` | All commands | `auto` (default) selects inline terminal progress or plain redirected output. `plain` disables animation. `off` suppresses progress. |
 | `--output FILE`, `-o FILE` | `export`, `onboard` | Write YAML to a file. Onboarding requires a new file. |
 | `--output FORMAT`, `-o FORMAT` | `plan`, `apply`, `destroy` | Select `text` (default) or `json`, including destroy previews. |
-| `--non-interactive` | `plan`, `apply` | Resolve credential references from nonempty environment variables and fail instead of prompting when a required reference remains unresolved. |
+| `--non-interactive` | `plan`, `apply` | Resolve credentials from `NAME` or the file that `NAME_FILE` names. Fail instead of prompting for unresolved required references. |
 | `--destroy` | `plan` | Preview destroy. Cannot be combined with a YAML input. |
 | `--help`, `-h` | CLI and subcommands | Display help. |
 | `--version`, `-V` | CLI | Display the CLI version. |
@@ -530,6 +536,8 @@ For each enabled agent interface, apply text also prints the commands that forwa
 It never prints a token.
 Destroy distinguishes removed resources from retained storage.
 The retained list describes tracked resources, not every surviving host file or external service.
+For a managed Docker or Podman gateway, `gateway storage` lists the configured engine and subnet and the expected volume, network, and initializer container names.
+The network reserves the subnet only while it exists.
 Refer to [agent runtimes during apply](../build-deploy/usage.md#agent-runtimes-during-apply) and [retention](../build-deploy/state.md#deletion-and-retention).
 
 Progress goes to stderr independently of the result format.
@@ -578,6 +586,7 @@ The CLI preserves the [SDK result fields](../../crates/nemoclaw-sdk/src/deployme
 | `unverified` | Advisories about checks such as apply-time service readiness or an unavailable catalog. Does not change `complete`. Omitted when empty. |
 | `discovery` | Plan query targets, typed observations, credential-reference availability, and resource inventory. Refer to the [SDK report contract](sdk.md#reading-plan-discovery-and-resource-inventory). Omitted when empty. |
 | `retained` | Retained resource addresses reported by the operation, not an inventory of every surviving file or external service. Omitted when empty. |
+| `expectedRetainedObjects` | For managed Docker or Podman gateway storage, maps the `retained` address to the configured `engine` and `subnet` and the expected names in `volumes`, `networks`, and `containers`. Values come from saved configuration and can persist after manual cleanup. [Check the engine](../build-deploy/usage.md#removing-retained-resources) to confirm what remains. Omitted when empty. |
 | `interfaces` | After apply, each enabled agent interface: `sandbox`, `interface`, its loopback `port` for an HTTP interface, the `tokenPath` in the sandbox for an interface with a token, `signIn` (`token_in_url_fragment`, `bearer_token`, `none`, or `adapter_documented`), and, for an interface with a terminal UI, the `terminal` command to run in the sandbox with `TOKEN` in place of the token. Never contains a token. Omitted when empty. Refer to [agent interfaces](../agents-inference/interfaces.md#reaching-an-agent-interface). |
 
 Handled operation errors use the selected format: text on stderr, or one JSON result on stdout with `outcome: failed` or `outcome: interrupted`.
@@ -756,15 +765,15 @@ Empty or zero selects a default only where stated.
 
 - Document::parse rejects YAML aliases, anchors, merge keys, all explicit tags (including core tags such as !!binary), duplicate keys, multiple documents, and input larger than 1 MiB. It applies the compiled input schema before defaulting; Document::validate applies the normalized schema and semantic checks, including for directly constructed Rust values.
 - The parser checks the shape of every endpoint URL and the gateway endpoint's transport and address policy; OpenShell checks inference destinations when sandboxes connect. It also checks canonical private IPv4 /24 networks, local engine socket syntax, and publication address/port/network agreement.
-- A managed kubernetes or openshift target requires a namespace and an authentication profile, and a kubeconfig environment reference and context together; omitting both selects the service account of the pod that runs NemoClaw. Agent Sandbox, and the StorageClass that dataStorageClass names or else a default one, are platform prerequisites that are not checked. Each request in resources must not exceed its limit, compared in millicores or mebibytes. Without expose, the document names no endpoint: each command forwards a free local port to the gateway pod. With it, expose.endpoint names a lowercase DNS name or IPv4 address and an explicit port. expose.service has the chart's NodePort Service publish that port, which Kubernetes checks against the cluster's node-port range; expose.route, only on the openshift target, has the chart's pass-through Route publish the host, which must be a DNS name, at the port the cluster's router serves. Managed inference services are excluded. OpenShift uses the upstream Kubernetes driver and requires platform-owned OpenShift security prerequisites. Namespace identity, ownership, and credential files are checked during operations.
+- A managed kubernetes or openshift target requires a namespace and an authentication profile, and a kubeconfig environment reference and context together; omitting both selects the service account of the pod that runs NemoClaw. Agent Sandbox, and the StorageClass that dataStorageClass names or else a default one, are platform prerequisites that are not checked. Each request in resources must not exceed its limit, compared in millicores or mebibytes. Without expose, the document names no endpoint. With it, expose.endpoint names a lowercase DNS name or IPv4 address and an explicit port. expose.service has the chart's NodePort Service publish that port, which Kubernetes checks against the cluster's node-port range; expose.route, only on the openshift target, has the chart's pass-through Route publish the host, which must be a DNS name, at the port the cluster's router serves. Managed inference services are excluded. OpenShift uses the upstream Kubernetes driver and requires platform-owned OpenShift security prerequisites. Namespace identity, ownership, and credential files are checked during operations.
 - Explicit sandbox policies are also checked by the pinned OpenShell policy parser and validator, including protocol-specific rule semantics, process identities, filesystem paths, and destination address restrictions.
 - Explicit filesystem grants must permit reads of the paths the selected image's runtime requires, such as Fabric's /opt/fabric; parent and read-write grants count. Planning checks them against the image's metadata; it does not resolve symlinks or establish runtime permissions.
 - The schema requires an explicit default for multiple model choices. Rust checks unique route names, that the default names a route, and that native model and tool fields have valid structural shapes. Fabric validates adapter-specific combinations.
-- The parser resolves integrationRefs only from enclosing deployment or sandbox definitions, rejects name shadowing and missing agent references, and permits at most one attached web search definition per sandbox. Native search must be authored separately through public Fabric configuration and validated by Fabric. Agent-inline definitions attach directly; unused enclosing definitions grant no access.
+- The parser resolves integrationRefs only from enclosing deployment or sandbox definitions, and rejects name shadowing and missing agent references. Native search must be authored separately through public Fabric configuration and validated by Fabric. Agent-inline definitions attach directly; unused enclosing definitions grant no access.
 - The schema requires exactly one sandbox harness or harnessRef and rejects agent-level harness selection. Rust resolves visible harnesses without shadowing. Each sandbox requires one agent and hosts one Fabric runtime using the sandbox-selected implementation. Shared definitions reuse configuration across sandboxes.
 - Native reasoning-effort identifiers are preserved for Fabric validation. Managed inference services may constrain routes to their declared served model.
 - Rust resolves inferenceRef from enclosing inferences, preserves declaration scope for nested provider references, and rejects missing names and shadowing. The schema rejects inline/reference ambiguity.
-- The parser resolves providerRef from enclosing inferenceProviders, rejects shadowing, conflicting selected names, more than 32 providers attached to one sandbox (its inference providers, web search, and api integrations, OpenShell's limit per sandbox), incompatible managed-service combinations, and compares route models and authentication with the selected provider. Provider transport and reference consistency are checked after reference resolution for both inline and shared definitions. Unselected definitions create no resources. Snapshot identity must match the service model.
+- The parser resolves providerRef from enclosing inferenceProviders, rejects shadowing, conflicting selected names, more than 32 providers attached to one sandbox (its inference providers and api integrations, OpenShell's limit per sandbox), incompatible managed-service combinations, and compares route models and authentication with the selected provider. Provider transport and reference consistency are checked after reference resolution for both inline and shared definitions. Unselected definitions create no resources. Snapshot identity must match the service model.
 - The parser checks memory threshold ordering and GPU/KV budget relationships; that a recipe's GPU belongs to a hardware profile's GPU family; recipe path safety, byte-length limits, environment-map conflicts, snapshot file uniqueness, directory conflicts, and total-size overflow.
 - Schema validation does not observe hardware, image labels, model weights, credentials, ownership, connectivity, or inference readiness. Those checks run during the relevant SDK operation.
 
@@ -1423,7 +1432,7 @@ Paths:
 
 ### ManagedKubernetes
 
-An existing cluster for a managed gateway, reached with an explicit kubeconfig and context or, with both omitted, the service account of the pod that runs NemoClaw. The SDK does not create a cluster or select an ambient context. Agent Sandbox, and a default StorageClass unless dataStorageClass names another, are platform prerequisites that the SDK does not check. Without expose, NemoClaw reaches the gateway through a port forward on a free local port for each command, so the document names no port.
+An existing cluster for a managed gateway. With an explicit kubeconfig and context, NemoClaw forwards a free local port to the gateway pod. With both omitted, NemoClaw uses the pod's service account and connects directly to the gateway Service on port 8080. The SDK does not create a cluster or select an ambient context. Agent Sandbox, and a default StorageClass unless dataStorageClass names another, are platform prerequisites that the SDK does not check.
 
 Guide: [Configuration and credentials](../build-deploy/usage.md#configuration-and-credentials).
 
@@ -1437,7 +1446,7 @@ Paths:
 | `context` | string | No | — | Exact kubeconfig context used for every cluster operation. Requires kubeconfig. Constraints: pattern `^[^\x00-\x20\x7f]+$`; minimum characters 1; maximum characters 253. |
 | `dataStorageClass` | string | No | — | StorageClass of the gateway's data volume, which holds its SQLite database; omit to use the cluster's default StorageClass. Use a block-backed class: SQLite runs in write-ahead-log mode, which NFS and other network filesystems do not support. The SDK does not check that the class exists: with a missing class, the volume's claim stays pending and apply fails when Helm's wait times out. Fixed after the first plan, because the claim keeps the class it was created with. Constraints: pattern `^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)*$`; minimum characters 1; maximum characters 253. |
 | `environment` | array of string | No | — | Caller environment variables that the kubeconfig's exec credential plugin needs, such as `AWS_PROFILE` for an EKS cluster. Requires kubeconfig. Cluster operations receive only platform variables and these; they are resolved like credential references and never written to configuration or state. Constraints: maximum items 32; items: pattern `^[A-Z_][A-Z0-9_]{0,127}$`. |
-| `expose` | [KubernetesExpose](#kubernetesexpose) | No | — | How clients outside the cluster reach the gateway: the endpoint they dial, and the Service or Route that publishes it. The gateway certificate names the endpoint's host. NemoClaw's own commands still forward a free local port to the gateway pod. The endpoint, whether a Service or a Route publishes the gateway, and the Service's type are fixed after the first plan. |
+| `expose` | [KubernetesExpose](#kubernetesexpose) | No | — | How clients outside the cluster reach the gateway: the endpoint they dial, and the Service or Route that publishes it. The gateway certificate names the endpoint's host. Publishing the gateway does not change how NemoClaw connects to it. The endpoint, whether a Service or a Route publishes the gateway, and the Service's type are fixed after the first plan. |
 | `kubeconfig` | [FileRef](#fileref) | No | — | Environment reference whose value is the local kubeconfig file path. Requires context; omit both to use the pod's service account. The file and its credentials remain outside configuration and exported state. Process, loader, trust, proxy, cluster, Python, Helm, OpenTofu, and SDK control variable names are reserved. |
 | `namespace` | string | Yes | — | Namespace for this deployment's gateway and generated development authentication resources. An existing namespace is bound by UID and never changed; a missing one is created. A namespace another NemoClaw deployment created is refused. Constraints: pattern `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`; minimum characters 1; maximum characters 63. |
 | `resources` | [GatewayResources](#gatewayresources) | No | — | CPU and memory for the gateway container, which the chart's resources take as written. Omitted, the gateway requests 250m CPU and 256Mi and is limited to 1 CPU and 2Gi, which fit 256 sandboxes. Set, it replaces all four, and a quantity it leaves out takes Kubernetes' default: a namespace LimitRange's, or for a request, its limit. A change restarts the gateway, and its sandboxes keep running. |
@@ -1458,7 +1467,7 @@ Paths:
 | `context` | string | No | — | Exact kubeconfig context used for every cluster operation. Requires kubeconfig. Constraints: pattern `^[^\x00-\x20\x7f]+$`; minimum characters 1; maximum characters 253. |
 | `dataStorageClass` | string | No | — | StorageClass of the gateway's data volume, which holds its SQLite database; omit to use the cluster's default StorageClass. Use a block-backed class: SQLite runs in write-ahead-log mode, which NFS and other network filesystems do not support. The SDK does not check that the class exists: with a missing class, the volume's claim stays pending and apply fails when Helm's wait times out. Fixed after the first plan, because the claim keeps the class it was created with. Constraints: pattern `^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)*$`; minimum characters 1; maximum characters 253. |
 | `environment` | array of string | No | — | Caller environment variables that the kubeconfig's exec credential plugin needs, such as `AWS_PROFILE` for an EKS cluster. Requires kubeconfig. Cluster operations receive only platform variables and these; they are resolved like credential references and never written to configuration or state. Constraints: maximum items 32; items: pattern `^[A-Z_][A-Z0-9_]{0,127}$`. |
-| `expose` | [OpenShiftExpose](#openshiftexpose) | No | — | How clients outside the cluster reach the gateway: the endpoint they dial, and the Service or Route that publishes it. The gateway certificate names the endpoint's host. NemoClaw's own commands still forward a free local port to the gateway pod. The endpoint, whether a Service or a Route publishes the gateway, and the Service's type are fixed after the first plan. |
+| `expose` | [OpenShiftExpose](#openshiftexpose) | No | — | How clients outside the cluster reach the gateway: the endpoint they dial, and the Service or Route that publishes it. The gateway certificate names the endpoint's host. Publishing the gateway does not change how NemoClaw connects to it. The endpoint, whether a Service or a Route publishes the gateway, and the Service's type are fixed after the first plan. |
 | `kubeconfig` | [FileRef](#fileref) | No | — | Environment reference whose value is the local kubeconfig file path. Requires context; omit both to use the pod's service account. The file and its credentials remain outside configuration and exported state. Process, loader, trust, proxy, cluster, Python, Helm, OpenTofu, and SDK control variable names are reserved. |
 | `namespace` | string | Yes | — | Namespace for this deployment's gateway and generated development authentication resources. An existing namespace is bound by UID and never changed; a missing one is created. A namespace another NemoClaw deployment created is refused. Constraints: pattern `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`; minimum characters 1; maximum characters 63. |
 | `resources` | [GatewayResources](#gatewayresources) | No | — | CPU and memory for the gateway container, which the chart's resources take as written. Omitted, the gateway requests 250m CPU and 256Mi and is limited to 1 CPU and 2Gi, which fit 256 sandboxes. Set, it replaces all four, and a quantity it leaves out takes Kubernetes' default: a namespace LimitRange's, or for a request, its limit. A change restarts the gateway, and its sandboxes keep running. |
@@ -2314,19 +2323,7 @@ Accepted input: object.
 
 #### Alternative 1
 
-Web search with gateway-held credentials and explicit agent grants.
-
-
-| Field | Input type | Required | Default | Description and constraints |
-|---|---|---|---|---|
-| `credential` | [SecretRef](#secretref) | Yes | — | Host environment reference. OpenShell supplies the search provider's placeholder to the sandbox. |
-| `kind` | string | Yes | — | Integration implementation selected by this definition. Constraints: `"webSearch"`. |
-| `provider` | [SearchProvider](#searchprovider) | Yes | — | Supported search service. |
-| `sandboxEnv` | string | No | — | Variable name the sandbox sees for the key, such as BRAVE_SEARCH_API_KEY for Hermes's Brave plugin. Defaults to the provider's own, BRAVE_API_KEY or TAVILY_API_KEY. Constraints: pattern `^[A-Z_][A-Z0-9_]{0,127}$`. |
-
-#### Alternative 2
-
-A key-authenticated HTTP API, such as an MCP service, with a gateway-held key.
+A key-authenticated HTTP API, such as a web search API or an MCP service, with a gateway-held key.
 
 
 | Field | Input type | Required | Default | Description and constraints |
@@ -2337,6 +2334,7 @@ A key-authenticated HTTP API, such as an MCP service, with a gateway-held key.
 | `headerName` | string | No | — | The header that carries the key. Defaults to Authorization for bearer; required for header. |
 | `kind` | string | Yes | — | Integration implementation selected by this definition. Constraints: `"api"`. |
 | `pathTemplate` | string | No | — | The request path that carries the key, such as /bot{credential}: an absolute path with {credential} exactly once. Required for path and pathSubtree. |
+| `rules` | array of [PolicyAllowRule](#policyallowrule) | No | — | The only requests the key is sent with, as OpenShell allow rules that name a method and a path glob, such as GET /res/v1/web/search. OpenShell validates the rules, and they take exactly one HTTPS endpoint that names only a host. Without rules, the key reaches each endpoint's whole path subtree. Constraints: minimum items 1. |
 | `sandboxEnv` | string | No | — | Variable name the sandbox sees for the key, such as NVIDIA_API_KEY for tools that read it. Defaults to `NEMOCLAW_API_<registration>_KEY`. Constraints: pattern `^[A-Z_][A-Z0-9_]{0,127}$`. |
 
 ### Network
@@ -2388,7 +2386,10 @@ Guide: [Sandbox policy](../security/sandbox-network.md).
 Paths:
 
 - `spec.grants.{key}.endpoints[].rules[]`
+- `spec.integrations.{key}.rules[]`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[]`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[]`
+- `spec.sandboxes.{key}.integrations.{key}.rules[]`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[]`
 - `spec.sandboxes.{key}.network.policy.explicit.network_policies.{key}.endpoints[].rules[]`
 
@@ -2408,10 +2409,16 @@ Paths:
 - `spec.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.grants.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.grants.{key}.endpoints[].rules[].allow.tool`
+- `spec.integrations.{key}.rules[].allow.params.{key}`
+- `spec.integrations.{key}.rules[].allow.tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.tool`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.tool`
+- `spec.sandboxes.{key}.integrations.{key}.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.integrations.{key}.rules[].allow.tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[].allow.params.{key}`
@@ -2533,8 +2540,11 @@ Paths:
 
 - `spec.grants.{key}.endpoints[].deny_rules[]`
 - `spec.grants.{key}.endpoints[].rules[].allow`
+- `spec.integrations.{key}.rules[].allow`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[]`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow`
+- `spec.sandboxes.{key}.integrations.{key}.rules[].allow`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[]`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[].allow`
 - `spec.sandboxes.{key}.network.policy.explicit.network_policies.{key}.endpoints[].deny_rules[]`
@@ -2648,10 +2658,16 @@ Paths:
 - `spec.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.grants.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.grants.{key}.endpoints[].rules[].allow.tool`
+- `spec.integrations.{key}.rules[].allow.params.{key}`
+- `spec.integrations.{key}.rules[].allow.tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.tool`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.tool`
+- `spec.sandboxes.{key}.integrations.{key}.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.integrations.{key}.rules[].allow.tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[].allow.params.{key}`
@@ -2681,22 +2697,6 @@ Paths:
 | `overrides` | [Overrides](#overrides) | Yes | — | Model selection, shared limits, and optional native settings. |
 | `provider` | [InlineInferenceProvider](#inlineinferenceprovider) | No | — | Inline inference definition owned by this route. Excludes providerRef and must not shadow an enclosing definition. |
 | `providerRef` | string | No | — | Name of an enclosing inference provider. Exactly one of providerRef or provider is required. Constraints: pattern `^[a-z][a-z0-9-]{0,39}$`. |
-
-### SearchProvider
-
-Search provider supported by the managed profile.
-
-Guide: [Agent runtimes](../agents-inference/agents.md).
-
-Paths:
-
-- `spec.integrations.{key}.provider`
-- `spec.sandboxes.{key}.agent.integrations.{key}.provider`
-- `spec.sandboxes.{key}.integrations.{key}.provider`
-
-Accepted input: string.
-
-Constraints: `"brave"` or `"tavily"`.
 
 ## Runtime Settings
 
@@ -3014,8 +3014,9 @@ For mutual TLS, it also takes the `tls_certificate_env` and `tls_key_env` variab
 Its `ref` carries those names, never their values.
 For a managed Kubernetes or OpenShift gateway, it takes `kubernetes`, the gateway's specification as JSON, instead of `endpoint` and the credential and TLS variables.
 The specification's `settings` hold the gateway's `target`, as in [the Kubernetes HCL example](../../examples/platforms/kubernetes/hosted-inference/hosted-nvidia.tf).
-Each provider that reaches such a gateway opens its own port forward on a free loopback port and keeps it open while OpenTofu runs.
-The forward uses the kubeconfig the specification names, or the service account of the pod it runs in when the specification names none, and the development credentials in the SDK's state directory.
+With `kubeconfig`, each provider opens a port forward on a free loopback port and keeps it open while OpenTofu runs.
+Without `kubeconfig`, the provider uses the pod's service account for Kubernetes API calls and connects to `https://<release>.<namespace>.svc:8080` without `pods/portforward`.
+The [pod](../build-deploy/kubernetes.md#running-nemoclaw-in-a-pod) needs DNS and network access to the gateway Service on port 8080.
 A literal object of the same shape, with `type = "openshell_gateway"`, also works where no data source is read, such as an SDK teardown graph.
 Objects keep their gateway connection in state, so refresh and removal reach the same gateway without provider configuration.
 Credential and TLS references update in place.
@@ -3210,7 +3211,7 @@ A literal IP grants only that address.
 A DNS name receives no private-network grant.
 `binaries` must list the absolute paths of the callers allowed to use the credential.
 
-The provider resolves the host variable during apply and sends its value to OpenShell's credential store.
+During apply, the provider resolves the [credential reference](#credential-digests) and sends the value to OpenShell's credential store.
 OpenTofu state and the exported `ref` contain the variable name and a [digest](#credential-digests) of the value, never the value itself.
 OpenShell projects a credential placeholder into `NEMOCLAW_API_BOOKING_KEY` for `name = "booking"`.
 The agent does not receive the stored credential value.
@@ -3222,7 +3223,7 @@ The registration is named `booking` and its profile `nemoclaw-api-booking`.
 Changing `credential_env` updates the stored credential in place on the next apply, retaining the registration and attached sandbox.
 A new value behind the same host variable updates the registration in place, as [credential digests](#credential-digests) describes.
 Credential propagation to an already-running client has not been qualified.
-Plan reads the host variable only to check it against the digest, and only when its environment holds the variable.
+Plan reads the credential only to check it against the digest.
 A missing profile is recreated in place.
 A missing registration replaces the reconstructible pair without replacing its sandbox.
 Foreign ownership or an incomplete observation stops planning.
@@ -3239,8 +3240,10 @@ OpenShell can't report a registered value, so the provider records the digest wh
 The schema marks it sensitive, so plans hide it.
 It is empty for a registration without a credential or with a `credential_source`.
 
-When a plan's environment holds the variable `credential_env` names and its value doesn't match the digest, the plan updates the registration in place and leaves `credential_digest` unknown, and apply registers the value and records its digest.
-A plan whose environment doesn't hold the variable keeps the digest and plans no change.
+For `credential_env = "NAME"`, the provider uses a nonempty `NAME` first, then the file that `NAME_FILE` names, following the [CLI's resolution rules](cli.md#credential-resolution).
+If the resolved value doesn't match the digest, plan proposes an in-place update and leaves `credential_digest` unknown.
+Apply records the digest of the value it sent, so if the file changes during registration, the next plan detects the new value.
+If plan can't read the credential, it keeps the recorded digest and proposes no change for that value.
 A changed `credential_env` also leaves the digest unknown.
 
 The provider never replaces a sandbox for a new credential.
@@ -4352,21 +4355,22 @@ Refer to OpenShell's [runtime limitations](https://github.com/ai-openshell/opens
 ## Inference, Web Search, and API Keys You Supply
 
 These keys are named by a credential reference: `credential.env` in YAML, or `credential_env` in HCL.
+For a reference to `NAME`, a nonempty `NAME` takes precedence over the [file that `NAME_FILE` names](../reference/cli.md#credential-resolution).
 When the provider registers a key, it records an Argon2id digest of the key in OpenTofu state as the registration's `credential_digest`, never the key itself.
-A plan that can read the variable checks its value against that digest.
+A provider plan that can read the key checks it against that digest.
 Rotate one of these keys as follows:
 
 1. Create the new key with the upstream service, keeping the old one valid.
-2. Put the new key in the same environment variable, or in a new one that the credential reference names.
+2. Update the variable or mounted file that supplies the key, or change the reference to a new variable.
 3. Apply.
    The changes it reports show the registration updated in place, with the reason `credential changed`, and each sandbox that attaches the registration replaced together with its agent, with the reason `attached credential changed:` and the registration's address.
    Sandboxes that don't attach the registration keep running.
 4. Revoke the old key upstream.
 
-`nemoclaw plan` doesn't read inference or integration credentials, so it shows no change for a new value; only apply reads them.
+`nemoclaw plan` checks whether inference and integration credentials are available, but doesn't pass them to the provider, so only `nemoclaw apply` detects a new value.
 An apply that finds the same value changes nothing.
 
-In hand-written HCL, a `tofu plan` whose environment holds the new value shows the registration's in-place update.
+In hand-written HCL, a `tofu plan` that can read the new value shows the registration's in-place update.
 The provider doesn't replace sandboxes.
 To replace a sandbox, and its agent, when the key changes, list the registration's `credential_digest` in the sandbox's `lifecycle.replace_triggered_by`, as NemoClaw's own deployments do, or run `tofu apply -replace=openshell_sandbox.NAME`.
 
@@ -4399,7 +4403,7 @@ Rotate each gateway connection credential as follows:
 | Credential | How to Rotate |
 |---|---|
 | External gateway bearer token or mTLS files | The gateway operator issues new ones. Update the referenced environment values or files. NemoClaw reads them on every run. |
-| OIDC token for a managed Kubernetes gateway | Refresh it with the issuer's tooling into the variable `token.env` names. NemoClaw reads it on every run. OpenShell accepts a token until 60 seconds after its `exp` and refuses it after that as an authentication error, so a revoked token keeps working until then. |
+| OIDC token for a managed Kubernetes gateway | Refresh the variable that `token.env` names or the [token file](../build-deploy/kubernetes.md#authenticating-through-an-existing-oidc-issuer). NemoClaw reads it on every run. OpenShell accepts a token until 60 seconds after its `exp` and refuses it after that as an authentication error, so a revoked token keeps working until then. |
 | Development credentials for a managed Kubernetes gateway | Their certificates are valid for 365 days and are not rotated in place. Create a new deployment before they expire, or use the [OIDC profile](../build-deploy/kubernetes.md#authenticating-through-an-existing-oidc-issuer). |
 
 ## Platform Credentials
@@ -4849,7 +4853,7 @@ The example authoring TUI saves credential references and never resolves their v
 Authoring and lifecycle operations are separate commands.
 Accepting an authored document does not authorize apply.
 Inspect a secret-free plan before invoking apply.
-For `plan` or `apply`, `--non-interactive` requires environment-provided credentials and fails instead of prompting when a reference the command requires is unresolved.
+For `plan` or `apply`, `--non-interactive` requires credentials from `NAME` or the file `NAME_FILE` names, and fails instead of prompting when a reference the command requires is unresolved.
 Plan requires only the gateway, cluster, and image metadata references, so a host without inference or integration credentials can preview a deployment.
 Use environment references for provider secrets and protected files for gateway TLS keys.
 Configuration export preserves references.
