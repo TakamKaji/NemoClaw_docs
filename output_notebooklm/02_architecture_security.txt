@@ -1055,6 +1055,7 @@ Paths:
 
 | Field | Input type | Required | Default | Description and constraints |
 |---|---|---|---|---|
+| `additionalCaBundle` | [FileRef](#fileref) | No | — | PEM file of additional certificate authorities that OpenShell trusts for allowed HTTPS destinations across every sandbox on this Docker gateway. Use public certificates only. OpenTofu stores them in deployment state. |
 | `engine` | string | No | `"unix:///var/run/docker.sock"` | The local engine's API service, which NemoClaw installs the gateway with and which runs every sandbox: a Unix socket, or on Windows a local engine's named pipe such as `npipe:////./pipe/docker_engine`, in which case the gateway binds `/var/run/docker.sock` in the engine's VM, as it does on macOS for Docker Desktop's, Colima's, Rancher Desktop's, or a Podman machine's socket. Constraints: `""` or pattern `^(unix:///\|npipe:////\./pipe/)`. Omitted or empty selects Docker's default socket. |
 | `imagePullPolicy` | [ImagePullPolicy](#imagepullpolicy) | No | — | Image acquisition before local container creation: IfNotPresent, the default, or Never. Constraints: `"IfNotPresent"` or `"Never"`. |
 | `networkCIDR` | string | No | — | Canonical private IPv4 /24 of the network the gateway and its sandboxes share. Constraints: `""` or pattern `/24$`. Omitted or empty selects 172.30.N.0/24, where N is the first byte of SHA-256(metadata.uid). |
@@ -2360,9 +2361,26 @@ A key-authenticated HTTP API, such as a web search API or an MCP service, with a
 | `endpoints` | array of string | Yes | — | The API's HTTPS URLs, and wss URLs for its WebSocket endpoints. One key reaches each URL's host, port and path subtree, and OpenShell replaces the key in a WebSocket client's text messages. Constraints: minimum items 1. |
 | `headerName` | string | No | — | The header that carries the key. Defaults to Authorization for bearer; required for header. |
 | `kind` | string | Yes | — | Integration implementation selected by this definition. Constraints: `"api"`. |
+| `mcp` | [McpPolicy](#mcppolicy) | No | — | MCP methods and tools that can use the key on one exact HTTP(S) endpoint. Omit rules at the integration level. Unavailable when APF serves the credential profile. |
 | `pathTemplate` | string | No | — | The request path that carries the key, such as /bot{credential}: an absolute path with {credential} exactly once. Required for path and pathSubtree. |
-| `rules` | array of [PolicyAllowRule](#policyallowrule) | No | — | The only requests the key is sent with, as OpenShell allow rules that name a method and a path glob, such as GET /res/v1/web/search. OpenShell validates the rules, and they take exactly one HTTPS endpoint that names only a host. Without rules, the key reaches each endpoint's whole path subtree. Constraints: minimum items 1. |
+| `rules` | array of [PolicyAllowRule](#policyallowrule) | No | — | REST requests that can use the key, selected by method and path glob on one HTTPS host. Without rules or mcp, the key reaches each endpoint's whole path subtree. Constraints: minimum items 1. |
 | `sandboxEnv` | string | No | — | Variable name the sandbox sees for the key, such as NVIDIA_API_KEY for tools that read it. Defaults to `NEMOCLAW_API_<registration>_KEY`. Constraints: pattern `^[A-Z_][A-Z0-9_]{0,127}$`. |
+
+### McpPolicy
+
+An enforced MCP policy for the API's exact path.
+
+Guide: [Configuration and credentials](../build-deploy/usage.md#configuration-and-credentials).
+
+Paths:
+
+- `spec.integrations.{key}.mcp`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp`
+- `spec.sandboxes.{key}.integrations.{key}.mcp`
+
+| Field | Input type | Required | Default | Description and constraints |
+|---|---|---|---|---|
+| `rules` | array of [PolicyAllowRule](#policyallowrule) | Yes | — | The only MCP requests this endpoint admits. Constraints: minimum items 1. |
 
 ### Network
 
@@ -2413,9 +2431,12 @@ Guide: [Sandbox policy](../security/sandbox-network.md).
 Paths:
 
 - `spec.grants.{key}.endpoints[].rules[]`
+- `spec.integrations.{key}.mcp.rules[]`
 - `spec.integrations.{key}.rules[]`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[]`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[]`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[]`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[]`
 - `spec.sandboxes.{key}.integrations.{key}.rules[]`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[]`
 - `spec.sandboxes.{key}.network.policy.explicit.network_policies.{key}.endpoints[].rules[]`
@@ -2436,14 +2457,20 @@ Paths:
 - `spec.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.grants.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.grants.{key}.endpoints[].rules[].allow.tool`
+- `spec.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.integrations.{key}.rules[].allow.params.{key}`
 - `spec.integrations.{key}.rules[].allow.tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.tool`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.params.{key}`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.tool`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.sandboxes.{key}.integrations.{key}.rules[].allow.params.{key}`
 - `spec.sandboxes.{key}.integrations.{key}.rules[].allow.tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].params.{key}`
@@ -2567,10 +2594,13 @@ Paths:
 
 - `spec.grants.{key}.endpoints[].deny_rules[]`
 - `spec.grants.{key}.endpoints[].rules[].allow`
+- `spec.integrations.{key}.mcp.rules[].allow`
 - `spec.integrations.{key}.rules[].allow`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[]`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[].allow`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[].allow`
 - `spec.sandboxes.{key}.integrations.{key}.rules[].allow`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[]`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].rules[].allow`
@@ -2685,14 +2715,20 @@ Paths:
 - `spec.grants.{key}.endpoints[].deny_rules[].tool`
 - `spec.grants.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.grants.{key}.endpoints[].rules[].allow.tool`
+- `spec.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.integrations.{key}.rules[].allow.params.{key}`
 - `spec.integrations.{key}.rules[].allow.tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].deny_rules[].tool`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.params.{key}`
 - `spec.policies.{key}.network_policies.{key}.endpoints[].rules[].allow.tool`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.agent.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.params.{key}`
 - `spec.sandboxes.{key}.agent.integrations.{key}.rules[].allow.tool`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[].allow.params.{key}`
+- `spec.sandboxes.{key}.integrations.{key}.mcp.rules[].allow.tool`
 - `spec.sandboxes.{key}.integrations.{key}.rules[].allow.params.{key}`
 - `spec.sandboxes.{key}.integrations.{key}.rules[].allow.tool`
 - `spec.sandboxes.{key}.network.grants.{key}.endpoints[].deny_rules[].params.{key}`
@@ -2810,6 +2846,7 @@ Guide: [Configuration and credentials](../build-deploy/usage.md#configuration-an
 Paths:
 
 - `spec.gateway.policyAuthority.apf.tls.ca`
+- `spec.gateway.target.docker.additionalCaBundle`
 - `spec.gateway.target.kubernetes.kubeconfig`
 - `spec.gateway.target.openshift.kubeconfig`
 - `spec.gateway.tls.ca`
@@ -3302,7 +3339,7 @@ It provides these gateway installation types:
 
 `openshell_podman_gateway` also requires the gateway `endpoint`, an HTTP origin with an unprivileged loopback port.
 `openshell_gateway_storage` requires `endpoint` for Podman and rejects it for Docker, whose gateway data does not depend on the listen port.
-It returns the volume's `data_path`.
+It returns the default container path `data_path` and the volume's absolute `mountpoint` on the engine host.
 The Podman gateway's computed `storage_migration` is empty when sandbox storage is exposed at the engine host path.
 For a gateway with the older container-only storage path, planning reports a reason and replaces the gateway container.
 Apply the original configuration with its retained state directory to recover; replacement keeps the storage volume, bridge, signing identity, and credential encryption key.
@@ -3845,6 +3882,15 @@ resource "docker_container" "gateway" {
   env        = data.openshell_docker_gateway_runtime.gateway.env
 }
 ```
+
+For [additional destination CAs](../build-deploy/usage.md#trusting-private-https-destinations-on-docker), set `additional_ca_bundle_env` to the name of a client environment variable holding the path of the PEM file.
+Keep the default data mount and pass `openshell_gateway_storage.gateway.mountpoint` as the data source's `mountpoint`.
+Mount the same volume's `state` subdirectory at that path.
+This gives OpenShell a short socket path and keeps its credential store and sandbox state in place when you add or remove the bundle.
+Bind `<mountpoint>/openshell/network-supervisor` from the host to the same absolute path inside the gateway.
+OpenShell stages the certificates there and asks Docker to mount them into each network supervisor.
+Upload the resulting `additional_ca_bundle` to `/nemoclaw-destination-ca.pem` with permissions `0444` alongside the gateway's `config_file` at `data_path/gateway.toml`.
+OpenTofu stores these public certificates in state.
 
 The gateway reads its configuration and database under `data_path` and listens on all container addresses at the endpoint's port.
 Generated graphs also run the container as `0:0` and give it:
@@ -4931,7 +4977,7 @@ Each layer that makes outbound TLS connections has its own trust store:
 | The machine running NemoClaw: catalog reads during onboarding, and OpenTofu's providers | The system trust store, or `SSL_CERT_FILE`. Refer to [custom CA trust](../agents-inference/inference.md#trusting-a-custom-certificate-authority). |
 | The engine pulling images | The Docker or Podman daemon's own registry trust, configured on the engine host. |
 | The OIDC issuer of a managed Kubernetes gateway | `caConfigMap` in the [OIDC profile](../build-deploy/kubernetes.md#authenticating-through-an-existing-oidc-issuer). |
-| OpenShell's gateway and sandbox egress | OpenShell's images' trust store. For sandbox egress, OpenShell also trusts the CAs in its gateway's [additional CA bundle](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#additional-destination-cas). No managed gateway can receive it ([current limits](../resources/limits.md#security)). A CA in the bundle authenticates every policy-permitted destination whose certificate chains to it, so include only CAs that sandboxes should trust. |
+| OpenShell's gateway and sandbox egress | OpenShell's images' trust store. For sandbox egress, OpenShell also trusts the CAs in its gateway's [additional CA bundle](https://github.com/ai-openshell/openshell/blob/2b9b535669d7348d109ca3193a8114eb30d53435/docs/how-it-works/gateways/configuration.mdx#additional-destination-cas). On a managed Docker gateway, [set `additionalCaBundle`](../build-deploy/usage.md#trusting-private-https-destinations-on-docker). A CA in the bundle authenticates every policy-permitted destination whose certificate chains to it, so include only CAs that sandboxes should trust. |
 | A corporate proxy that OpenShell chains egress through | OpenShell's `proxy_ca_bundle` driver setting, a file on the gateway. No managed gateway can receive it ([current limits](../resources/limits.md#security)). |
 | Model downloads inside managed vLLM and Ollama | The runtime image's trust store. Not configurable. |
 | Image builds (`docker buildx bake`) | Not supported behind TLS-intercepting proxies. Build on a network that does not intercept TLS. |

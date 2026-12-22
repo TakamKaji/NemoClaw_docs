@@ -19,8 +19,8 @@
 Configure and deploy sandboxed AI agents from a YAML file.
 Choose agents, models, tools, and network access, then preview and apply deployment changes through the CLI or Rust SDK.
 
-[Install the v0.1.0 CLI](https://docs.nvidia.com/nemoclaw/v1/install) and follow the [first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started) to verify an OpenClaw reply.
-Releases after v0.1.0 also attach a [one-command installer](docs/get-started/install.md#installing-with-one-command) for Linux and Apple silicon macOS that starts onboarding.
+[Install the v0.1.0 CLI](https://docs.nvidia.com/nemoclaw/v1/install) and follow the [first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started) to verify an OpenClaw or Hermes reply.
+Starting with v0.1.2, releases also attach a [one-command installer](docs/get-started/install.md#installing-with-one-command) for Linux and Apple silicon macOS that starts onboarding.
 
 On Windows ARM64, which has no native bundle, [onboard from source in WSL2](https://docs.nvidia.com/nemoclaw/v1/from-source).
 
@@ -845,7 +845,7 @@ OpenShell 0.1.12 does not provide a native Windows CLI.
 
 On Linux AMD64 or ARM64 with glibc 2.35 or later, including Ubuntu under WSL2, or on Apple silicon macOS, one command installs the latest release for your user and then starts [onboarding](onboard.md).
 It requires `curl`.
-Releases after v0.1.0 attach the installer as `nemoclaw-install.sh`; until one is published, use one of the [procedures below](#choosing-your-operating-system).
+Releases attach the installer as `nemoclaw-install.sh` starting with v0.1.2; v0.1.0 and v0.1.1 don't include it, so until v0.1.2 is published, use one of the [procedures below](#choosing-your-operating-system).
 
 1. Change to the directory where onboarding should save `deployment.yaml`.
 2. Run the installer.
@@ -1409,7 +1409,7 @@ Choose the current owner of the task rather than translating earlier CLI command
 | Configure heartbeats | No equivalent: the OpenClaw image runs OpenClaw 2026.11.13, which retired `agents.defaults.heartbeat`; an agent that sets `harness.settings.agents.defaults.heartbeat` fails to start with `openclaw_unsupported_heartbeat` |
 | Run custom tools and applications used by the agent inside its sandbox | Package tools and dependencies in a [derived agent image](../build-deploy/derived-images.md); use [mounted volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes) for scripts and persistent data. Configure and verify background-service startup and restart separately. |
 | Integrate the TypeScript lifecycle package | [Rust SDK](../reference/sdk.md); no compatible TypeScript package is provided |
-| Install policy presets, approve network requests interactively, or explain policy to an agent | Select portable network presets during `nemoclaw onboard` for OpenClaw or Hermes, or declare [named grants or an explicit policy](../security/sandbox-network.md#choosing-a-policy); managed approval and explanation aren't planned ([#12651](https://github.com/NVIDIA/NemoClaw/issues/12651)); OpenShell's policy advisor owns both |
+| Install policy presets, approve network requests interactively, or explain policy to an agent | Choose a [network tier](onboard.md#choosing-a-network-tier) and portable network presets during `nemoclaw onboard` for OpenClaw or Hermes, or declare [named grants or an explicit policy](../security/sandbox-network.md#choosing-a-policy); managed approval and explanation aren't planned ([#12651](https://github.com/NVIDIA/NemoClaw/issues/12651)); OpenShell's policy advisor owns both |
 | Use Okta/Entra runtime identity and OAuth refresh | [Register an OpenShell OAuth-refresh provider](../agents-inference/oauth-refresh.md); its manual attachments and refresh material are outside exported deployment YAML |
 | Snapshot, restore, upload/download, or transfer history | The platform owns backup and transfer of [mounted agent-data volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes); native conversation continuity has harness-specific limits |
 | Manage messaging, MCP servers, or arbitrary plugins | Messaging: [#12037](https://github.com/NVIDIA/NemoClaw/issues/12037); NemoClaw doesn't manage MCP servers; see [additional agent integrations](../agents-inference/agents.md#additional-agent-integrations) |
@@ -1599,7 +1599,7 @@ Onboarding offers Express when all of the following are true:
 - `nvidia-smi` shows exactly one GPU of the platform's family: a GB10 on DGX Spark, or a GB300 on DGX Station.
 - That GPU and the host meet the platform's [hardware profile](../agents-inference/models.md#choosing-a-hardware-profile), including the driver version and, on DGX Spark, host memory.
 
-On a DGX Spark or DGX Station that doesn't qualify, the welcome screen names the check that failed, and onboarding continues with the guided questions.
+On a DGX Spark or DGX Station that doesn't qualify, the welcome screen names the check that failed, and onboarding continues step by step.
 
 1. Start onboarding without a template.
 
@@ -1607,20 +1607,38 @@ On a DGX Spark or DGX Station that doesn't qualify, the welcome screen names the
    nemoclaw onboard --output my-deployment.yaml
    ```
 
-2. On the welcome screen, press **Enter** for Express, or **G** for the guided questions.
+2. On the welcome screen, press **Enter** for Express, or **G** to choose step by step.
 3. If the Docker engine holds more than one OpenClaw or vLLM runtime image, choose one. Onboarding selects a sole image itself, or the release's image when the engine has none.
 4. Review the summary and press **Enter** to save.
 
-The saved file targets the Docker engine that answered and leaves ports and the gateway network at their defaults.
+The saved file targets the Docker engine that answered, leaves ports and the gateway network at their defaults, and adds the [Balanced network tier](#choosing-a-network-tier).
 On a DGX Station that also shows a display GPU, the file selects the GB300 by UUID in the model service's `container.gpuDevices`, so it is specific to that machine.
 The first apply downloads the model weights before the agent starts.
 To skip the offer, run `nemoclaw onboard --no-express`; to start Express without the offer, or learn why the machine doesn't qualify, run `nemoclaw onboard --express`.
+
+## Choosing a Network Tier
+
+For OpenClaw and Hermes, onboarding first asks for a network tier, which picks the presets the checklist starts with:
+
+| Tier | Starting presets |
+|---|---|
+| Restricted | None; adds no access beyond what the template supplies |
+| Balanced (default) | `npm`, `pypi`, `huggingface`, `brave` |
+| Custom | None; choose each preset on the next step |
+
+The tier only fills in the checklist. Review names the tier while the checklist still holds its presets. The saved file holds the resulting grants and no tier name, so editing grants later works the same whichever tier you chose.
+When the template already supplies grants, the suggested tier is Custom so its access is kept as is, and a tier never adds a preset whose grant name the template already uses.
+
+Restricted and Balanced match the NemoClaw v0 tiers of the same names, except that Balanced leaves out Homebrew, which the v1 images do not include.
+The Open tier is not offered yet, because its presets exceed the policy size limit described below.
+NemoClaw v0's Personal tier needs an OpenShell change to allow any public host, and messaging access is set up with messaging channels.
+Express onboarding applies Balanced without asking, as NemoClaw v0's non-interactive onboarding did; run `nemoclaw onboard --no-express` to choose another tier.
 
 ## Selecting Network Presets
 
 For OpenClaw and Hermes, the network checklist offers `github`, `npm`, `pypi`, `huggingface`, `brave`, `weather`, and `public-reference`.
 Use **Up/Down** to move, **Space** to toggle selections, and **Enter** to continue.
-All presets start unchecked. Leaving them unchecked preserves the existing access.
+The checklist starts with the chosen tier's presets checked. Leaving all presets unchecked preserves the existing access.
 The Brave preset permits network access; it does not configure search or credentials.
 
 Large selections can currently fail during apply because NemoClaw stores the policy input in an OpenShell annotation with an 8,192-byte value limit.
@@ -1670,9 +1688,9 @@ The file names credential variables, not values.
    If an image that onboarding selected conflicts with the configuration, onboarding asks for another image. If you chose the image, the conflict stays in review.
 2. Press **Left Arrow** to return to the questions if an answer needs to change.
 3. Correct any answer that caused a conflict.
-4. Press **Tab** on the review screen to show the complete YAML under **Configuration file**.
+4. Press **Tab** on the review screen to expand **Show YAML** and see the complete file.
 5. Inspect the YAML.
-   Onboarding can omit settings that the deployment uses by default, such as the network tier.
+   Onboarding can omit settings that the deployment uses by default, such as `network.tier: isolated`.
    The summary describes the resulting default network access.
 6. Press **Enter** on the review screen to save.
    - By default, onboarding runs `plan` against the saved file, shows a concise summary of what will start, and asks before running `apply`.
