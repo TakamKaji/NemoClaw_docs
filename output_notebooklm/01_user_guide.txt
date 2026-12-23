@@ -11,7 +11,7 @@
 
 > [!NOTE]
 > With Agent Configs, describe an agent deployment in YAML, then preview and apply it through the CLI.
-> [Understand Agent Configs](https://docs.nvidia.com/nemoclaw/v1/overview) or [try the v0.1.0 first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started).
+> [Understand Agent Configs](https://docs.nvidia.com/nemoclaw/v1/overview) or [try the first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started).
 > If you use [NemoClaw v0](https://github.com/NVIDIA/NemoClaw/tree/v0), [evaluate NemoClaw Agent Configs in a separate deployment](https://docs.nvidia.com/nemoclaw/v1/migration) without changing the original.
 
 ## NemoClaw Agent Configs
@@ -19,10 +19,11 @@
 Configure and deploy sandboxed AI agents from a YAML file.
 Choose agents, models, tools, and network access, then preview and apply deployment changes through the CLI or Rust SDK.
 
-[Install the v0.1.0 CLI](https://docs.nvidia.com/nemoclaw/v1/install) and follow the [first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started) to verify an OpenClaw or Hermes reply.
+[Install the v0.1.2 or later CLI](https://docs.nvidia.com/nemoclaw/v1/install) and follow the [first-deployment tutorial](https://docs.nvidia.com/nemoclaw/v1/get-started) to verify an OpenClaw or Hermes reply.
 Starting with v0.1.2, releases also attach a [one-command installer](docs/get-started/install.md#installing-with-one-command) for Linux and Apple silicon macOS that starts onboarding.
 
-On Windows ARM64, which has no native bundle, [onboard from source in WSL2](https://docs.nvidia.com/nemoclaw/v1/from-source).
+On any Windows host, [prepare Ubuntu under WSL2](https://docs.nvidia.com/nemoclaw/v1/prerequisites#preparing-windows-with-wsl2) and use the Linux installer or bundle there.
+The native Windows installer installs the CLI, but it doesn't reach a first reply on local Docker: OpenShell has no Windows CLI to send the request, and no Windows host has run a local Docker deployment.
 
 <a href="https://docs.nvidia.com/nemoclaw/v1/get-started#gh-light-mode-only">
   <picture>
@@ -128,46 +129,73 @@ The repository includes the following vendored crates:
 
 # Deploying Your First Agent
 
-Deploy one OpenClaw or Hermes agent with the v0.1.0 CLI, the release's agent image, a local Docker engine, and a hosted or local model endpoint.
+Deploy one OpenClaw or Hermes agent with the v0.1.2 or later CLI, the release's agent image, a local Docker engine, and a hosted or local model endpoint.
+The procedure doesn't work with v0.1.0 or v0.1.1, whose onboarding has no `--write-only` option.
 Onboarding writes the deployment YAML, so you build nothing from source and edit the YAML only in the cases this page names.
 You finish when the agent returns a greeting, then remove the resources the tutorial created.
 The procedure starts containers and sends a request that can incur inference charges.
 
-If you already run a gateway and model endpoint, [use those services](#using-an-existing-gateway-and-inference-endpoint).
+If you already run a gateway (the OpenShell control service that creates and runs sandboxes) and a model endpoint, [use those services](#using-an-existing-gateway-and-inference-endpoint).
 To build the CLI and agent image yourself, [deploy Hermes from a checkout](from-source.md) on Apple silicon or WSL2.
 For context before deploying, read the [Agent Configs overview](../about/overview.md) or [repository README](../../README.md).
 
 ## Checking What You Need
 
 Confirm each item before you start. A missing one stops the tutorial partway through.
+[Checking Prerequisites](prerequisites.md#before-the-first-deployment) lists the same items.
 
 | Requirement | Details |
 |---|---|
-| A shell | Linux or Apple silicon macOS with `curl` and `jq`. On Windows, [prepare Ubuntu under WSL2](prerequisites.md#preparing-windows-with-wsl2) and run every command there. |
-| A running Docker engine | Docker Engine on Linux or inside WSL2, or [Docker Desktop](https://docs.docker.com/desktop/) on Apple silicon. The tutorial's gateway and sandbox run on it. |
-| Access to GitHub | Onboarding reads the release's image pins from GitHub. The release images are public, and apply pulls the one onboarding selects. |
+| A shell | Linux, Apple silicon macOS, or on Windows, Ubuntu under WSL2. On Windows, [prepare Ubuntu under WSL2](prerequisites.md#preparing-windows-with-wsl2) and run every command there. |
+| `curl` and `jq` | Installation downloads with `curl`, and the tutorial reads JSON results with `jq`. |
+| A running Docker engine | Docker Engine on Linux or inside WSL2. On Apple silicon macOS, [Docker Desktop](https://docs.docker.com/desktop/) or another Docker engine, such as Colima or OrbStack, which the tutorial hasn't been run with ([current limits](../resources/limits.md#platforms-models-and-placement)). The tutorial's gateway and sandbox run on it. |
+| Network access to GitHub | Installation downloads the release from GitHub, onboarding reads the release's image pins from GitHub, and apply pulls the public agent image from `ghcr.io`. |
 | A model endpoint | A hosted provider, such as NVIDIA Endpoints or OpenRouter, or a server with an OpenAI-compatible API that the sandbox can reach. |
 | An API key, if the endpoint requires one | For example, an [NVIDIA Endpoints key](https://build.nvidia.com/settings/api-keys) or an [OpenRouter key](https://openrouter.ai/workspaces/default/keys). |
 | For Hermes, enough model context | Hermes requires a context window of at least 64,000 tokens. Refer to [sizing the context for Hermes](../agents-inference/inference.md#sizing-the-context-for-hermes). |
+| GitHub CLI, only for a manual verified install | The [manual installation procedures](install.md#preparing-to-verify-downloads) run `gh attestation verify`, which requires [GitHub CLI](https://cli.github.com/) signed in to a GitHub account. The one-command installer doesn't use it. |
 
 ## Preparing the Tools and Services
 
-1. [Install the v0.1.0 CLI bundle](install.md).
-   Complete the shared download-verification preparation and only the installation procedure for your platform, then return here to verify the CLI version.
-   In WSL2, use the [Linux archive](install.md?language=linux#installing-on-linux-or-macos) in Ubuntu, not the native Windows installer.
+1. Install the v0.1.2 or later CLI.
+   For this tutorial, install with the [one-command installer](install.md#installing-with-one-command) and add `-s -- --no-onboard` after `sh`, so it doesn't start onboarding in the current directory; the tutorial runs onboarding in its own directory below.
+
+   ```sh
+   curl -fsSL https://github.com/NVIDIA/NemoClaw/releases/latest/download/nemoclaw-install.sh | sh -s -- --no-onboard
+   ```
+
+   Then open a new shell, or run the `export PATH=...` command that the installer prints.
+   To verify attestations or choose a platform package, use one of the [manual procedures](install.md#choosing-your-operating-system) instead: complete the shared download-verification preparation and only the procedure for your platform, then return here.
+   In WSL2, use the installer or the [Linux archive](install.md?language=linux#installing-on-linux-or-macos) in Ubuntu, not the native Windows installer.
    The Linux and macOS bundles include OpenShell. A local Docker deployment needs no standalone client.
-2. Verify the version.
+2. If you already ran the one-command installer without `--no-onboard`, it started onboarding in the directory where you ran it, which saves `deployment.yaml` there and uses that directory's default state directory, `.nemoclaw`.
+   Continue with one deployment:
+
+   - If onboarding saved no file, or you answered **No** at its `Launch NAME now?` prompt, nothing was deployed. Continue with the next step. To reuse your answers, copy that `deployment.yaml` into the tutorial's working directory after you create it, and skip [Writing the Deployment With Onboarding](#writing-the-deployment-with-onboarding).
+   - If you answered **Yes**, that deployment is running. Before continuing, remove it: from the directory where you ran the installer, follow [Previewing and Removing the Deployment](#previewing-and-removing-the-deployment) with `--state-dir .nemoclaw` in place of `--state-dir .nemoclaw-first`. Otherwise the tutorial's gateway can collide with its gateway.
+
+3. Verify the version.
 
    ```sh
    nemoclaw --version
    ```
 
-3. Check access to the Docker engine with the command for your platform. Expect both a Docker client and server.
+   Expect `nemoclaw` followed by a version of 0.1.2 or later, such as `nemoclaw 0.1.2`.
+   If it prints a `0.0.x` version, the NemoClaw v0 (Classic) CLI comes first on `PATH`, and the installer left `PATH` unchanged so it keeps working.
+   Run `command -v nemoclaw` to see which one runs, then run the new CLI by the full path that the installer printed, or put `~/.local/opt/nemoclaw/current/bin` first on `PATH` for this shell.
+   Your NemoClaw v0 deployment stays untouched; refer to [evaluating Agent Configs alongside NemoClaw v0](migration.md).
+4. Check access to the Docker engine with the command for your platform. Expect both a Docker client and server.
 
    On Apple silicon macOS with Docker Desktop:
 
    ```sh
    docker --host "$(docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}')" version
+   ```
+
+   On Apple silicon macOS with another Docker engine, such as Colima or OrbStack, check the engine of your current Docker context:
+
+   ```sh
+   docker version
    ```
 
    On Linux or inside Ubuntu on Windows using WSL2:
@@ -176,7 +204,9 @@ Confirm each item before you start. A missing one stops the tutorial partway thr
    docker --host unix:///var/run/docker.sock version
    ```
 
-4. Create a new private working directory and change to it in the same shell.
+   When more than one Docker engine answers on this machine, onboarding asks which one to use.
+
+5. Create a new private working directory and change to it in the same shell.
 
    ```sh
    deployment_dir=$(mktemp -d "$HOME/nemoclaw-first.XXXXXXXX") &&
@@ -187,33 +217,40 @@ Confirm each item before you start. A missing one stops the tutorial partway thr
 
 ## Writing the Deployment With Onboarding
 
-Onboarding asks questions, saves YAML, previews the plan, and asks before applying.
-To save the YAML first and run `plan` and `apply` separately as shown below, pass `--write-only` (or decline the launch prompt after previewing).
+Onboarding asks questions and saves YAML. With `--write-only`, it stops there, so you can run `plan` and `apply` separately with this tutorial's state directory.
 
 1. Start onboarding.
 
    ```sh
-   nemoclaw onboard --output deployment.yaml
+   nemoclaw onboard --write-only --output deployment.yaml
    ```
 
-2. Select **OpenClaw** or **Hermes** as the harness.
-   Onboarding selects the image that the CLI's release publishes for that harness and names it on the next screen.
-3. Enter a name for the deployment.
-4. Select **Docker** as the gateway target. Onboarding creates a managed gateway on it.
+   Without `--write-only`, onboarding also previews the plan and then asks `Launch NAME now? [y/N]`.
+   Press **Enter** to answer No and continue with this tutorial, which plans and applies with `--state-dir .nemoclaw-first`.
+2. At **Which agent do you want to run?**, select **OpenClaw** or **Hermes**.
+   Onboarding selects the image that the CLI's release publishes for that agent, so it doesn't ask for one.
+3. At **Name your agent**, enter a name for the deployment.
+4. At **Where should the sandbox run?**, select **Docker**. Onboarding creates a managed gateway on it.
 5. Choose the inference provider for your endpoint.
 
    | Endpoint | Choice | Credential variable |
    |---|---|---|
    | NVIDIA Endpoints | **NVIDIA Endpoints** | `NVIDIA_API_KEY` |
    | OpenRouter | **OpenRouter** | `OPENROUTER_API_KEY` |
-   | A local server or another hosted OpenAI-compatible API | **Other OpenAI-compatible endpoint**, then enter its base URL. | `COMPATIBLE_API_KEY` |
+   | A local server or another hosted OpenAI-compatible API | **Other OpenAI-compatible endpoint**, then enter its base URL. No URL is prefilled. | `COMPATIBLE_API_KEY` |
 
-   A local server's URL must be reachable from the sandbox, so a loopback address such as `localhost` does not work.
+   A local server's URL must be reachable from the sandbox, so a loopback address such as `localhost` does not work; review shows a warning for one.
    Prefer HTTPS when the endpoint takes a key. Refer to [preparing an external endpoint](../agents-inference/inference.md#preparing-an-external-endpoint).
 6. Choose a model that the endpoint serves. For Hermes, choose one with a context window of at least 64,000 tokens.
-7. If onboarding asks for the Docker engine, select the one you checked. When only one Docker engine answers on this machine, onboarding selects it without asking.
-8. On the review screen, confirm the harness, image, engine, provider, and model.
-   The image must match the full **Reference** for your harness, `openclaw` or `hermes`, in the **Images** table of the [v0.1.0 release notes](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0), including its `@sha256:` digest.
+7. Choose the agent's internet access.
+   Onboarding asks for a [network tier](onboard.md#choosing-a-network-tier), then shows a checklist of network presets that starts with the tier's presets checked.
+   The tutorial's request needs only the model provider, which every tier allows.
+   Keep the suggested tier and press **Enter** on the checklist, or choose **Restricted** for no extra access.
+   Many presets together can fail at apply; refer to [selecting network presets](onboard.md#selecting-network-presets).
+8. If onboarding asks for the Docker engine, select the one you checked. When only one Docker engine answers on this machine, onboarding selects it without asking.
+9. On the review screen, confirm the agent, image, engine, provider, model, and network access.
+   The image must match the full **Reference** for your agent, `openclaw` or `hermes`, in the **Images** table of the release notes for the version that `nemoclaw --version` reports, including its `@sha256:` digest.
+   The release notes are on the [releases page](https://github.com/NVIDIA/NemoClaw/releases) under the tag `v` followed by that version, such as `v0.1.2`.
    Press **Tab** to inspect the YAML, then **Enter** to save.
 
 If onboarding asks for a sandbox image instead of selecting one, it could not use the release's image pins, for example because GitHub was unreachable.
@@ -221,9 +258,10 @@ Choose the image that matches the release **Reference**, or enter it if onboardi
 If onboarding lists only other images, choose any one, and after saving replace the value of `spec.sandboxes.assistant.image.ref` in `deployment.yaml` with the release reference, keeping the full `@sha256:` digest.
 
 The YAML names the credential variable, not its value.
-Supply the key through a protected environment facility, or enter it at the hidden prompt during interactive apply.
+Set the variable in the shell that runs `plan` and `apply` from a secrets manager or password store, so the key stays out of your shell history, or enter it when apply asks.
+Apply asks at a hidden prompt, shows where to get the key when the provider has a key page, and asks again if you enter nothing.
 Onboarding always names `COMPATIBLE_API_KEY` for an OpenAI-compatible endpoint; if your server does not check keys, supply any non-empty value.
-For more about each question and review check, refer to [Authoring Deployment YAML With Onboarding](onboard.md).
+For more about each question and review check, refer to [Authoring and Launching a Deployment With Onboarding](onboard.md).
 
 ## Planning and Applying
 
@@ -259,7 +297,8 @@ A zero exit status does not mean the preview is complete.
 
 1. Review the planned changes. Stop if any change is unexpected.
 2. Check the `complete` field.
-3. Review `deferred` checks separately from `unverified` advisories. Advisories alone do not make the plan incomplete.
+3. Review `deferred` checks separately from `unverified` advisories.
+   A deferred check is one that plan can't finish until apply creates or reads something, and it makes the plan incomplete. An unverified advisory is a check that plan couldn't confirm, such as an unavailable model catalog; advisories alone do not make the plan incomplete.
    Proceed only if every remaining deferral is expected to resolve during apply.
    For example, an initial plan can be incomplete if apply must start a fresh gateway, prompt for a missing inference key, or pull an image absent from the engine.
    Stop for unexplained deferrals or prerequisites that apply cannot resolve.
@@ -272,8 +311,11 @@ Apply only the YAML you reviewed.
 1. Apply the reviewed YAML with the same state directory. The command saves the result to `apply.json`.
 
    ```sh
-   nemoclaw apply -o json --progress off --state-dir .nemoclaw-first deployment.yaml > apply.json
+   nemoclaw apply -o json --state-dir .nemoclaw-first deployment.yaml > apply.json
    ```
+
+   Apply shows progress in the terminal while it creates the gateway and pulls the agent image; progress goes to standard error, so `apply.json` holds only the result.
+   If the key isn't set, apply asks for it.
 
 2. Check the exit status immediately after apply.
 
@@ -283,6 +325,7 @@ Apply only the YAML you reviewed.
 
    Expect `0`.
    On failure, stop and keep the YAML, bundle, and entire state directory for [recovery](../build-deploy/usage.md#recovering-an-interrupted-operation).
+   For Hermes, a model context window under 64,000 tokens fails apply when the agent starts. Read the file that the error names, in the state directory's `diagnostics` directory, as [identifying the failure](../observability/troubleshooting.md#identifying-the-failure) describes, then rerun onboarding and choose a model with a larger context window.
 3. Verify that `apply.json` reports `"outcome": "succeeded"`. Stop if it does not. This result confirms deployment, not inference.
 
 ## Sending a Verification Request
@@ -293,7 +336,7 @@ For local Docker and plaintext or mutual TLS gateways, the bundled client uses t
 If you configured an [existing gateway](#using-an-existing-gateway-and-inference-endpoint) with OIDC or bearer-token authentication, complete the corresponding agent-access handoff first.
 
 1. Read the agent name and runtime ID for the sandbox `assistant` from the successful apply result.
-   If you named the sandbox differently in onboarding, substitute that name here and in the next command.
+   Onboarding always names the sandbox `assistant`. The runtime ID identifies the agent's current run.
    If either lookup fails, stop and inspect [runtime diagnostics](../observability/troubleshooting.md#inference-and-agent-readiness).
 
    ```sh
@@ -301,7 +344,7 @@ If you configured an [existing gateway](#using-an-existing-gateway-and-inference
      RUNTIME_ID=$(jq -er '.agents.assistant.runtimeId | strings | select(length > 0)' apply.json)
    ```
 
-2. Send one JSON prompt through Fabric inside the sandbox.
+2. Send one JSON prompt through Fabric, the NVIDIA NeMo Fabric runtime that starts and runs the agent inside the sandbox.
    If you prepared a standalone client, replace `nemoclaw osh --state-dir .nemoclaw-first --` with `openshell` or its absolute path.
    The command saves the Fabric result to a private file without overwriting any earlier result.
 
@@ -437,10 +480,12 @@ Check the gateway and inference endpoint before editing the deployment example.
 
 Use the service settings you verified to prepare the external example.
 
-1. Download the [tagged external gateway example](https://github.com/NVIDIA/NemoClaw/blob/v0.1.0/examples/agents/openclaw.yaml).
+1. Download the external gateway example, [`examples/agents/openclaw.yaml`](../../examples/agents/openclaw.yaml), from the tag of the release you installed.
+   The tag is `v` followed by the version that `nemoclaw --version` reports.
 
    ```sh
-   curl -fL https://raw.githubusercontent.com/NVIDIA/NemoClaw/v0.1.0/examples/agents/openclaw.yaml -o deployment.yaml
+   TAG="v$(nemoclaw --version | cut -d ' ' -f 2)" &&
+     curl -fL "https://raw.githubusercontent.com/NVIDIA/NemoClaw/$TAG/examples/agents/openclaw.yaml" -o deployment.yaml
    ```
 
 2. Generate a fresh deployment UUID with `uuidgen`.
@@ -454,7 +499,7 @@ Use the service settings you verified to prepare the external example.
    | `spec.gateway.target.docker.engine` | The engine that runs the gateway's sandboxes. For Podman, replace `target.docker` with `target.podman` and name that engine. |
    | `spec.inferenceProviders.local.endpoint` | The inference base URL reachable from OpenShell, not just from your client. |
    | `spec.inferenceProviders.local.provider` and `.api` | The endpoint's provider and request API. The example uses `openai` with `openai-responses`. |
-   | `spec.sandboxes.assistant.image.ref` | Copy the full `NAME@sha256:DIGEST` from the `openclaw` row in the **Images** table of the [v0.1.0 release notes](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0). |
+   | `spec.sandboxes.assistant.image.ref` | Copy the full `NAME@sha256:DIGEST` from the `openclaw` row in the **Images** table of the release notes for that tag on the [releases page](https://github.com/NVIDIA/NemoClaw/releases). |
    | `spec.sandboxes.assistant.agent.inference.routes[0].overrides.model` | The exact model ID the endpoint serves. |
    | `spec.sandboxes.assistant.agent.inference.routes[0].overrides.maxTokens` | A limit the model supports. You can omit this override. |
 
@@ -467,7 +512,7 @@ Use the service settings you verified to prepare the external example.
       env: INFERENCE_API_KEY
     ```
 
-7. Supply the referenced values through a protected environment facility.
+7. Set the referenced environment variables from a secrets manager or password store, so the values stay out of your shell history.
 8. Follow [Planning and Applying](#planning-and-applying) with the external example.
 
 ### Preparing Agent Access on an Existing Gateway
@@ -831,7 +876,8 @@ Check each recipe's version, credentials, and setup requirements before starting
 
 # Installing the CLI
 
-Install a verified [v0.1.0 release bundle](https://github.com/NVIDIA/NemoClaw/releases/tag/v0.1.0) on the machine that runs the CLI.
+Install a verified [release bundle](https://github.com/NVIDIA/NemoClaw/releases) on the machine that runs the CLI.
+[Deploying Your First Agent](first-deployment.md) requires v0.1.2 or later; the procedures below install v0.1.2.
 On Windows, the native x64 bundle is separate from the first-reply path: [prepare WSL2](prerequisites.md#preparing-windows-with-wsl2) and install the Linux bundle inside Ubuntu for the tutorial.
 OpenShell 0.1.12 does not provide a native Windows CLI.
 
@@ -845,7 +891,7 @@ OpenShell 0.1.12 does not provide a native Windows CLI.
 
 On Linux AMD64 or ARM64 with glibc 2.35 or later, including Ubuntu under WSL2, or on Apple silicon macOS, one command installs the latest release for your user and then starts [onboarding](onboard.md).
 It requires `curl`.
-Releases attach the installer as `nemoclaw-install.sh` starting with v0.1.2; v0.1.0 and v0.1.1 don't include it, so until v0.1.2 is published, use one of the [procedures below](#choosing-your-operating-system).
+Releases attach the installer as `nemoclaw-install.sh` starting with v0.1.2; v0.1.0 and v0.1.1 don't include it.
 
 1. Change to the directory where onboarding should save `deployment.yaml`.
 2. Run the installer.
@@ -863,10 +909,12 @@ Releases attach the installer as `nemoclaw-install.sh` starting with v0.1.2; v0.
 
 The installer puts the release in `~/.local/opt/nemoclaw/TAG`, links `~/.local/opt/nemoclaw/current` to its bundle, and adds `~/.local/opt/nemoclaw/current/bin` to `PATH` in your shell's startup file.
 Open a new shell to run `nemoclaw`.
+When `nemoclaw` isn't on `PATH` in the current shell yet, the installer repeats its `PATH` instructions after onboarding finishes.
 If another `nemoclaw` that isn't an Agent Configs bundle, such as NemoClaw Classic's, comes first on `PATH`, the installer leaves `PATH` unchanged and prints the full path of the new CLI.
 To list the options, such as `--no-onboard` and `--no-modify-path`, add `-s -- --help` after `sh`.
 
 To upgrade, run the command again after a newer release is published.
+When the current directory already holds `deployment.yaml`, the installer doesn't start onboarding, so rerunning it in a deployment directory only upgrades the CLI. After an upgrade, it names the previous release's CLI to keep managing that deployment with; to onboard another deployment with the new release, it says to run onboarding from an empty directory, which gives that deployment its own state.
 The installer keeps each release in its own directory and moves `current`, and with it `nemoclaw` on `PATH`, to the new one.
 To manage a deployment that an earlier release created, run that release's CLI by its path, such as `~/.local/opt/nemoclaw/v0.1.1/dist/linux_amd64/bin/nemoclaw`; the installer prints it when it moves `current`.
 To uninstall, follow [the archive removal procedure](install.md?language=linux#uninstall-linux) for each release directory you no longer need, then remove `~/.local/opt/nemoclaw/current` and the `PATH` line that the installer added to your shell's startup file.
@@ -929,7 +977,7 @@ If you already installed a package, follow [the upgrade procedure](install.md?la
    ```sh
    (
      set -e
-     TAG=v0.1.0
+     TAG=v0.1.2
      PKG="nemoclaw-$TAG-darwin_arm64.pkg"
      RELEASE="https://github.com/NVIDIA/NemoClaw/releases/download/$TAG"
      curl -fLO "$RELEASE/$PKG"
@@ -989,7 +1037,7 @@ The archive requires `tar.exe`, which ships with Windows 10 version 1803 or late
    ```powershell
    & {
      $ErrorActionPreference = 'Stop'
-     $Tag = 'v0.1.0'
+     $Tag = 'v0.1.2'
      $UseArchive = $false
      $Release = "https://github.com/NVIDIA/NemoClaw/releases/download/$Tag"
      $Asset = if ($UseArchive) { "nemoclaw-$Tag-windows_amd64.tar.gz" }
@@ -1088,7 +1136,7 @@ Do not remove quarantine or bypass Gatekeeper to qualify a release.
    Set `INSTALL` to an unused directory if the default version directory exists.
 
    ```sh
-   TAG=v0.1.0
+   TAG=v0.1.2
    PLATFORM=linux_amd64
    ARCHIVE="nemoclaw-$TAG-$PLATFORM.tar.gz"
    RELEASE="https://github.com/NVIDIA/NemoClaw/releases/download/$TAG"
@@ -1411,7 +1459,7 @@ Choose the current owner of the task rather than translating earlier CLI command
 | Integrate the TypeScript lifecycle package | [Rust SDK](../reference/sdk.md); no compatible TypeScript package is provided |
 | Install policy presets, approve network requests interactively, or explain policy to an agent | Choose a [network tier](onboard.md#choosing-a-network-tier) and portable network presets during `nemoclaw onboard` for OpenClaw or Hermes, or declare [named grants or an explicit policy](../security/sandbox-network.md#choosing-a-policy); managed approval and explanation aren't planned ([#12651](https://github.com/NVIDIA/NemoClaw/issues/12651)); OpenShell's policy advisor owns both |
 | Use Okta/Entra runtime identity and OAuth refresh | [Register an OpenShell OAuth-refresh provider](../agents-inference/oauth-refresh.md); its manual attachments and refresh material are outside exported deployment YAML |
-| Snapshot, restore, upload/download, or transfer history | The platform owns backup and transfer of [mounted agent-data volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes); native conversation continuity has harness-specific limits |
+| Snapshot, restore, upload/download, or transfer history | The platform owns backup and transfer of [mounted agent-data volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes); [carry workspace files forward](#carrying-workspace-files-forward) through the platform operator; native conversation continuity has harness-specific limits |
 | Manage messaging, MCP servers, or arbitrary plugins | Messaging: [#12037](https://github.com/NVIDIA/NemoClaw/issues/12037); NemoClaw doesn't manage MCP servers; see [additional agent integrations](../agents-inference/agents.md#additional-agent-integrations) |
 | Provision a model router, managed NIM/llama.cpp, or distributed inference | Managed [llama.cpp](../agents-inference/models.md#serving-a-pinned-gguf-with-llamacpp) and [native NIM candidate with qualification limits](../agents-inference/models.md#native-nim-candidate): [#14556](https://github.com/NVIDIA/NemoClaw/issues/14556); distributed inference: [#12641](https://github.com/NVIDIA/NemoClaw/issues/12641); the Model Router was retired ([#14066](https://github.com/NVIDIA/NemoClaw/issues/14066)), so configure Switchyard routing through [Hermes Relay](../agents-inference/agents.md#hermes-relay-tracing) |
 | Trust private endpoint hosts with `NEMOCLAW_TRUSTED_PRIVATE_HOSTS` | No equivalent: OpenShell's network policy decides which private destinations a sandbox can reach; see [preparing an external endpoint](../agents-inference/inference.md#preparing-an-external-endpoint) |
@@ -1441,7 +1489,8 @@ The [detailed field mappings](../../.agents/skills/nemoclaw-v0-migration/SKILL.m
    ```
 
    File output requires Linux; on other hosts use `--output -` and redirect it.
-   A refused export writes no YAML and prints one `<field> (<category>): <reason>` line per capability it cannot carry, such as messaging or host mounts.
+   A refused export writes no YAML and prints one `<field> (<category>): <reason>` line per capability it cannot carry, such as messaging.
+   An exporter without host mount reporting also refuses a sandbox with read-only host mounts; [Choosing the Files](#choosing-the-files) shows how to find those mounts instead.
    If export refuses, use the [task map](#mapping-the-user-task) to decide whether a fresh configuration meets your needs.
 2. Check the first line for `# nemoclaw-export-report: 1`. If the marker is absent, stop and [author fresh YAML](onboard.md) instead.
 
@@ -1464,10 +1513,166 @@ Use the report to decide which settings make sense for the new image and deploym
 3. Adapt any explicit policy to the selected image. Use its runtime settings for `filesystem_policy`, `process`, and `landlock`. Keep intended egress rules only where the paths and endpoints still match the new image and deployment. Refer to [image-specific policy checks](../../.agents/skills/nemoclaw-v0-migration/SKILL.md#6-check-the-rest-of-the-document).
 4. Review each report entry. Use the [field mappings](../../.agents/skills/nemoclaw-v0-migration/SKILL.md#5-handle-each-report-entry) and the selected image's adapter descriptor to identify settings you can carry over. For example, do not copy v0 sandbox proxy settings or OpenClaw reasoning overrides into Agent Configs. Export does not carry native data or manually attached OAuth refresh material.
 5. Record the settings you cannot carry over. If you need any of those settings, keep the earlier deployment available.
-6. [Evaluate the new deployment](#evaluating-v1-beside-the-existing-deployment) with its own YAML and state directory.
+6. To keep files from NemoClaw v0, prepare their storage as [Carrying Workspace Files Forward](#carrying-workspace-files-forward) describes.
+7. [Evaluate the new deployment](#evaluating-v1-beside-the-existing-deployment) with its own YAML and state directory.
 
 The skill lists the harnesses and revisions it has been run with.
 Deep Agents exports and exports with managed inference services are untested.
+
+## Carrying Workspace Files Forward
+
+Export copies no files.
+To keep OpenClaw workspace and memory files, scripts, and skills from NemoClaw v0, ask the platform operator to copy them to storage that the new deployment mounts.
+Conversations, session databases, pairing state, Hermes's persona and memory, and credential stores [stay in NemoClaw v0](#leaving-native-data-in-nemoclaw-v0).
+This section covers OpenClaw and Hermes sandboxes.
+
+### Choosing the Files
+
+Start from the known locations for the earlier sandbox's harness.
+Then decide which other files the work needs, such as scripts, data, or project folders under `/sandbox`.
+
+| NemoClaw v0 location | Contents | Destination in Agent Configs |
+|---|---|---|
+| OpenClaw `/sandbox/.openclaw/workspace/` | `SOUL.md`, `USER.md`, `IDENTITY.md`, `AGENTS.md`, `TOOLS.md`, `MEMORY.md`, the `memory/` notes, and the `skills/` that `nemoclaw <name> skill install` added | The workspace volume at `/sandbox/workspace`, which the OpenClaw adapter sets as OpenClaw's workspace; OpenClaw loads its `skills/` as workspace skills |
+| OpenClaw `/sandbox/.openclaw/workspace-<name>/` | A named agent's workspace files | The workspace volume of the sandbox that runs that agent |
+| Hermes `/sandbox/.hermes/skills/<name>/` | A skill that `nemoclaw <name> skill install` added; Hermes's bundled skills in the same folder stay | A volume of skills that the agent lists, as [skills on a mounted volume](../agents-inference/agents.md#skills-on-a-mounted-volume) describes |
+| A host directory from `nemoclaw onboard --host-mount` | Host files that the sandbox read live, read-only | A volume or PVC mounted read-only at the same target |
+| Paths that you choose | Scripts and data | The workspace volume or another mounted volume |
+
+Leave out `POLICY.md`: NemoClaw v0 writes it from its network policy.
+If the agent sets `instructions.system`, the pinned OpenClaw adapter [sets](https://github.com/NVIDIA/NeMo-Fabric/blob/d7416dba6d6e2c85b25a8b5da8144ab4e22396bc/adapters/python/openclaw/src/nemo_fabric_adapters/openclaw/adapter.py#L1622-L1623) OpenClaw's `contextInjection` to `never`.
+OpenClaw then doesn't add the workspace files to the prompt, but the agent can still read them with its tools.
+
+To find host mounts, read the export report's `omitted hostMounts` line, which lists each host directory, its target in the sandbox, and `readOnly: true`.
+If your exporter refuses the sandbox because of host mounts instead, run `nemoclaw <name> status` on the NemoClaw v0 host: its `Host mounts` section lists each source and target.
+
+### Declaring the Destination Storage
+
+Declare each volume in the sandbox's `driverConfig`, and allow driver configuration on the gateway.
+If the YAML already lists `driverConfig.docker.mounts`, such as the search plugin volume that an export can write, add the new entries to that list.
+In this fragment for a managed Docker gateway, `assistant-workspace` holds the workspace files and `assistant-reference` replaces a host mount at `/sandbox/reference`:
+
+```yaml
+gateway:
+  management: managed
+  config:
+    openshell.drivers.docker:
+      allow_driver_config: true
+sandboxes:
+  assistant:
+    driverConfig:
+      docker:
+        mounts:
+          - type: volume
+            source: assistant-workspace
+            target: /sandbox/workspace
+            read_only: false
+          - type: volume
+            source: assistant-reference
+            target: /sandbox/reference
+            read_only: true
+```
+
+Mount the workspace writable so that the agent can update its files.
+To also keep the new deployment's native state across sandbox replacement, mount `/sandbox/artifacts` as [mounted volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes) describes.
+Mount storage that replaces a host mount read-only at the same target, as NemoClaw v0 did.
+If that target is `/sandbox/workspace`, `/sandbox/artifacts`, or `/sandbox/plugins`, which the deployment can already mount, choose another target or copy the files into a subfolder of the writable workspace volume.
+The copy is a snapshot: unlike a host mount, it doesn't show later changes to the host directory.
+The deployment YAML names only the volumes; keep file contents and credential values out of it.
+
+The platform operator must create each volume before you apply the deployment.
+Each volume needs the approval labels for the deployment's OpenShell workspace, and the sandbox's identity must be able to use its files: `10001:10001` for the bundled images, with write access on writable mounts.
+[Mounted volumes](../build-deploy/state.md#keeping-agent-files-on-mounted-volumes) describes these requirements.
+On Kubernetes, declare a PVC with `sub_path` mounts in `driverConfig.kubernetes`, as the [Kubernetes example](../../examples/platforms/kubernetes/hosted-inference/hosted-nvidia.yaml) does; the operator fills it with the cluster's own tools.
+
+### Copying and Checking the Files
+
+Give the platform operator one entry for each chosen location: the NemoClaw v0 path, the destination volume or PVC and its target, whether the mount is read-only or writable, the owner, and the checks in this section.
+For a managed Docker gateway, you run steps 1, 2, and 6 to 8, and the operator runs steps 3 to 5 on the gateway's Docker host.
+If the NemoClaw v0 host is another machine, move the downloaded folder to the Docker host first.
+
+1. On the NemoClaw v0 host, download each chosen path into a private folder with the NemoClaw v0 CLI, as the [NemoClaw v0 documentation](#finding-earlier-documentation) describes:
+
+   ```sh
+   mkdir -p -m 700 v0-files
+   nemoclaw SANDBOX download /sandbox/.openclaw/workspace/ v0-files/workspace/
+   ```
+
+   The command refuses a folder that contains a symbolic link or another special file.
+   Remove `v0-files/workspace/POLICY.md`, and review the files before you hand them over: they can hold credentials or private data.
+   A host mount's directory is already on the host.
+2. After you set the deployment's final `metadata.uid`, run `nemoclaw plan` with the Agent Configs CLI and note the OpenShell workspace that it prints, such as `nc-0123456789abcdef`.
+   The name comes from `metadata.uid`, and Docker can't change a volume's labels later.
+   If NemoClaw v0's `nemoclaw` comes first on `PATH`, run the Agent Configs CLI by its full path; `type -a nemoclaw` lists both.
+3. Create each volume with the approval labels for that workspace:
+
+   ```sh
+   docker volume create \
+     --label openshell.ai/sandbox-attachable=true \
+     --label openshell.ai/sandbox-attachable-workspace=WORKSPACE \
+     assistant-workspace
+   ```
+
+4. Fill the volume from the downloaded folder with the deployment's agent image, `IMAGE`, and give the files to the sandbox's identity:
+
+   ```sh
+   docker run --rm --network none --user 0 --entrypoint /bin/sh \
+     -v "$PWD/v0-files/workspace:/from:ro" -v assistant-workspace:/to IMAGE -c '
+       set -e
+       cp -R /from/. /to/
+       chown -R 10001:10001 /to'
+   ```
+
+   For a read-only volume, such as the copy of a host directory, use its folder and volume name, and run `chmod -R u=rwX,go=rX /to` instead of `chown`, so that the sandbox can read the files but not change them.
+5. Record a checksum of each file in the folder.
+   On Linux, `sha256sum` can replace `shasum -a 256`:
+
+   ```sh
+   (cd v0-files/workspace && find . -type f -exec shasum -a 256 {} + | sort -k 2) > workspace.sha256
+   ```
+
+   The operator hands the checksum files back to you for step 6.
+
+6. [Apply the deployment](#reviewing-and-applying-the-evaluation-plan), then, before the first agent request, compare the files in the sandbox with the record:
+
+   ```sh
+   nemoclaw osh --state-dir STATE -- sandbox exec -n assistant --no-tty --no-login-shell -- sh -c \
+     'cd /sandbox/workspace && sha256sum -c --quiet' < workspace.sha256
+   ```
+
+   Expect no output and exit status zero.
+   A changed or missing file prints `FAILED` or an error.
+   Repeat steps 5 and 6 for each other volume with its folder and target, such as `v0-files/reference` and `/sandbox/reference`.
+7. Check that the sandbox's identity owns every workspace file and that the read-only volume is mounted read-only:
+
+   ```sh
+   nemoclaw osh --state-dir STATE -- sandbox exec -n assistant --no-tty --no-login-shell -- find /sandbox/workspace ! -user 10001
+   nemoclaw osh --state-dir STATE -- sandbox exec -n assistant --no-tty --no-login-shell -- grep ' /sandbox/reference ' /proc/mounts
+   ```
+
+   Expect no output from the first command, and `ro` as the first mount option from the second.
+8. Run the [retention check](../build-deploy/state.md#verifying-retention-before-relying-on-it) on each writable mount before relying on the volumes.
+
+After every check passes, delete `v0-files` and the checksum files on each host that holds a copy.
+
+If a check fails, keep `v0-files`, the NemoClaw v0 deployment, the volumes, and the state directory.
+Correct the copy, ownership, labels, or mount settings, then rerun the checks.
+Don't delete a volume as a recovery step.
+
+### Leaving Native Data in NemoClaw v0
+
+The handoff carries files, not native data.
+These stay with the NemoClaw v0 sandbox and its gateway:
+
+- Native conversations, such as OpenClaw's under `/sandbox/.openclaw/agents/<agent-id>/sessions/`.
+- Session databases, such as Hermes's `/sandbox/.hermes/state.db`.
+- Pairing state, such as messaging sessions under Hermes's `/sandbox/.hermes/platforms/`.
+- Hermes's persona and memory in its native home, `/sandbox/.hermes/`.
+- Credential stores: the provider credentials that the NemoClaw v0 OpenShell gateway holds, OpenClaw's `auth-profiles.json` files, and generated files such as Hermes's `/sandbox/.hermes/.env`.
+
+Export YAML names credential environment variables, never their values, and neither the YAML nor its report includes file contents.
+Agent Configs keeps each harness's native data in its own locations; see [what to retain for each harness](../build-deploy/state.md#choosing-what-to-retain-for-each-harness).
+Copied files don't resume a native conversation.
 
 <a name="evaluating-v1-beside-the-existing-deployment"></a>
 
@@ -1584,7 +1789,8 @@ To build from a checkout, follow [Onboarding From Source](from-source.md) on App
 4. Answer the remaining questions. Each screen lists its keys: **Enter** accepts suggested text, **Tab** copies it for editing, and **Ctrl+O** omits an optional answer.
    As an alternative, press **Ctrl+D** after harness selection to try the remaining suggestions. If onboarding cannot confirm them, it explains why and leaves the remaining questions open.
    Ctrl+D confirms the image only when the image is already on the engine, and a release image usually is not pulled yet.
-   **Esc** exits without saving.
+   While you type a custom answer, **Esc** leaves the text field.
+   Before you answer anything, **Esc** quits. After you answer a question, **Esc** asks you to confirm first. Either way, onboarding exits without saving and says that nothing was saved.
 
 ## Using Express on DGX Spark and DGX Station
 
@@ -1662,6 +1868,7 @@ Templates with an explicit policy or `policyRef`, and gateways whose policy is m
 Onboarding checks responding Docker and Podman engines, the selected image and its harness metadata, and the selected route's model catalog.
 For a managed gateway, it also checks engine prerequisites.
 These reads do not change the target.
+Without a template, when another deployment or program already holds the gateway's default port, 17681, on this machine, onboarding sets the managed gateway's `port` to the first free port above it, so a second deployment's first plan doesn't fail on the port.
 If a template uses an external Docker or Podman gateway, specify the image inspection engine in `spec.gateway.target.docker.engine` or `spec.gateway.target.podman.engine`.
 Without it, onboarding cannot verify the image on the selected engine.
 
@@ -1693,8 +1900,8 @@ The file names credential variables, not values.
    Onboarding can omit settings that the deployment uses by default, such as `network.tier: isolated`.
    The summary describes the resulting default network access.
 6. Press **Enter** on the review screen to save.
-   - By default, onboarding runs `plan` against the saved file, shows a concise summary of what will start, and asks before running `apply`.
-   - Confirming runs `apply`, prompts with hidden terminal input for any credentials missing from the environment, prints interactive access commands (terminal UI, dashboard, and sandbox shell), and offers to open the terminal UI or start a foreground dashboard port forward.
+   - By default, onboarding runs `plan` against the saved file, shows a concise summary of what will start, and asks `Launch NAME now? [y/N]` before running `apply`.
+   - Confirming runs `apply` and prompts with hidden terminal input for any credentials missing from the environment. The prompt shows where to get the key when the provider has a key page, and asks again on an empty answer. Onboarding then prints interactive access commands (terminal UI, dashboard, and sandbox shell), and offers to open the terminal UI or start a foreground dashboard port forward.
    - Declining keeps the saved YAML and prints the `nemoclaw apply` command for later.
    - If `plan` or `apply` fails or is interrupted after saving, the YAML stays on disk, the output names the saved file and retry command, and `nemoclaw diagnostics` captures the failed setup.
    - Pass `--write-only` to save the YAML and exit without running `plan` or `apply`, and pass `--verbose` to show full `plan` and `apply` resource details.
@@ -1730,12 +1937,21 @@ The CLI runs on your client. The sandbox engine and model endpoint can run elsew
 | If you want to… | Start here |
 |---|---|
 | Deploy OpenClaw or Hermes from a release | [Install the release CLI](install.md) on Linux or Apple silicon macOS, then [deploy with onboarding and local Docker](first-deployment.md). |
-| Deploy from a Windows host | [Prepare WSL2](#preparing-windows-with-wsl2) and use the Linux bundle for the release tutorial. The native Windows CLI does not provide the first-reply path. |
+| Deploy from a Windows host | [Prepare WSL2](#preparing-windows-with-wsl2) and use the Linux installer or bundle there for the release tutorial. The native Windows CLI does not provide the first-reply path. |
 | Build the bundle and agent image yourself | [Build and deploy Hermes from source](from-source.md) on Apple silicon macOS or in WSL2. |
 | Reuse an OpenShell gateway and model endpoint | [Install the release CLI](install.md), check [which OpenShell client you need](#using-the-bundled-openshell-cli), then [configure the external gateway example](first-deployment.md#using-an-existing-gateway-and-inference-endpoint). |
 
 For either release deployment, use a [bundle and agent image digest from the same release](../reference/compatibility.md#using-one-release-together).
 Use resources you control, a fresh deployment UUID, and a separate state directory.
+
+The [first-deployment tutorial](first-deployment.md#checking-what-you-need) needs the following on the machine that runs it:
+
+- A shell on Linux, Apple silicon macOS, or Ubuntu under WSL2 on Windows.
+- `curl` and `jq`.
+- A running Docker engine: Docker Engine on Linux or inside WSL2, or on Apple silicon macOS, Docker Desktop or another Docker engine, such as Colima or OrbStack.
+- Network access to GitHub, for the release download, the release's image pins, and the agent image on `ghcr.io`.
+- A model endpoint, and an API key if the endpoint requires one. For Hermes, the model needs a context window of at least 64,000 tokens.
+- Only for a [manual verified install](install.md#preparing-to-verify-downloads): GitHub CLI signed in to a GitHub account, for `gh attestation verify`.
 
 ## Identifying Each Host
 
@@ -1783,8 +1999,8 @@ Keep both CLIs, the YAML, and deployment state on the Linux filesystem under you
    Expect both a client and a server.
 7. Continue with the path you chose:
 
-   - For a release deployment, [install the Linux bundle from its archive](install.md?language=linux#installing-on-linux-or-macos).
-     The archive procedure maps the Ubuntu architecture to the Linux bundle. Follow the post-install link to the OpenClaw tutorial.
+   - For a release deployment, follow [Deploying Your First Agent](first-deployment.md) in this Ubuntu shell.
+     It installs the CLI with the [one-command installer](install.md#installing-with-one-command), which selects the Linux bundle for the Ubuntu architecture; to verify attestations, [install the Linux bundle from its archive](install.md?language=linux#installing-on-linux-or-macos) instead.
    - For a source build, continue to [Preparing the Shell and Docker](from-source.md#preparing-the-shell-and-docker).
 
 The [recorded WSL2 run](https://github.com/NVIDIA/NemoClaw/issues/14804#issuecomment-7169874797) built and deployed Hermes from source on Ubuntu 24.04 ARM64 with Docker Engine inside Ubuntu.
